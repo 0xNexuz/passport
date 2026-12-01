@@ -37,6 +37,8 @@ Durable state for recovery. Update after material progress. Never store secrets.
 - IMPLEMENTED + VERIFIED LOCAL: `crates/passport-math` (14 tests)
 - IMPLEMENTED, UNVERIFIED: `programs/passport` (cargo check passes on host with anchor-lang =1.1.2, matching his anchor-cli 1.1.2 and solana-cli 3.1.10; no SBF build)
 - IMPLEMENTED: `scripts/spike-dflow.sh`, calibration example
+- IMPLEMENTED + VERIFIED LOCAL: `packages/markets` Kalshi adapter (normalize, predictable filter, outcome mapping, market hash); 26 vitest tests on fixtures built from Kalshi's documented schema, NOT real responses
+- Repo pushed to github.com/0xNexuz/passport (owner authorized push Dec 1)
 - NOT IMPLEMENTED: program tests, app, oracle routes, share card, tier-gated trade, SDK, videos
 
 ## Verification
@@ -47,6 +49,9 @@ Durable state for recovery. Update after material progress. Never store secrets.
 | Calibration | SIMULATED | docs/calibration.txt; default min_scored raised 20→30 |
 | anchor build / validator tests | NOT RUN | no anchor/solana in sandbox |
 | DFlow live calls | NOT RUN | sandbox proxy blocks DFlow |
+| `pnpm test` in packages/markets | 26 passed | fixtures from docs; tsc typecheck clean |
+| Reachability from owner's WSL (Dec 1) | Kalshi 200 (both hosts), Polymarket 200, DFlow prod host 403 (needs key), Jupiter base 404 | DFlow dev host `dev-prediction-markets-api.dflow.net` does not resolve from his network (DNS) |
+| Kalshi live response shape | UNVERIFIED | needs owner's sample output |
 
 Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 
@@ -54,9 +59,12 @@ Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 - Dec 1: prize pool corrected from $101k to $51k after live fetch of official page
 - Dec 1: tier default min_scored 20→30 after Monte Carlo showed ~12–22% luck rate at n=20
 - Dec 1: demo config may use a lower min_scored on devnet, labelled as demo
+- Dec 1: market data source changed from DFlow dev API to Kalshi public API (no key; reachable from owner's network). DFlow/Jupiter stay as the optional trade step. Reason: DFlow dev host unreachable from owner's network; Passport only needs prices and outcomes. Open: confirm whether the track rewards using DFlow specifically
+- Dec 1: outcomes recorded only when Kalshi status is `finalized` (default), because `resolve_market` is write-once and `determined` markets can still be disputed or amended. `acceptDetermined` option exists; flip only if no market finalizes in time (owner decision)
+- Dec 1: price benchmark is the mid of a two-sided quote; zero-bid, crossed or spread > 10% markets are excluded; last-trade price is never used
 
 ## Next Action
-1. Eleazar runs `solana --version && anchor --version` and `bash scripts/spike-dflow.sh`, pastes output
+1. Eleazar pastes a real Kalshi sample (open markets closing within 48h + one settled market) to verify the adapter's field names; toolchain already reported (solana-cli 3.1.10, anchor-cli 1.1.2)
 2. Apply go/no-go (≥10 usable markets closing within 48h; clear yes/no result; toolchain builds hello-world)
 3. Align anchor-lang to his CLI version, `anchor keys sync`, adversarial program tests, deploy to devnet (needs his go-ahead)
 4. Get GitHub repo name + push authorization
