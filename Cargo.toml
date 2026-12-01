@@ -1,5 +1,5 @@
 [workspace]
-members = ["programs/passport", "crates/passport-math"]
+members = ["programs/passport", "crates/passport-math", "crates/passport-tests"]
 resolver = "2"
 
 [profile.release]

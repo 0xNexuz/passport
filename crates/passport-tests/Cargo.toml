@@ -1,0 +1,16 @@
+[package]
+name = "passport-tests"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dev-dependencies]
+litesvm = "0.18"
+passport = { path = "../../programs/passport", features = ["no-entrypoint"] }
+anchor-lang = "=1.1.2"
+passport-math = { path = "../passport-math" }
+solana-keypair = "3"
+solana-signer = "3"
+solana-transaction = "4"
+solana-message = "4"

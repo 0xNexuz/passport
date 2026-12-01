@@ -42,7 +42,8 @@ Built for the Solana Perps & Prediction Markets hackathon. Work started Dec 1 20
 ```bash
 cargo test -p passport-math                                   # scoring tests
 cargo run --release -q -p passport-math --example calibrate   # tier simulation
-cargo check -p passport                                       # host type-check only
+anchor build && cargo test -p passport-tests                   # 18 program tests in LiteSVM (needs the built .so)
+(cd packages/markets && pnpm install && pnpm test)             # market adapter tests
 bash scripts/spike-dflow.sh                                   # read-only DFlow go/no-go check
 ```
 
