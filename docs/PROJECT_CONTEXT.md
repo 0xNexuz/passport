@@ -35,7 +35,7 @@ Durable state for recovery. Update after material progress. Never store secrets.
 
 ## Development Progress
 - IMPLEMENTED + VERIFIED LOCAL: `crates/passport-math` (14 tests)
-- IMPLEMENTED, UNVERIFIED: `programs/passport` (cargo check passes on host with anchor-lang 1.2.2; no SBF build)
+- IMPLEMENTED, UNVERIFIED: `programs/passport` (cargo check passes on host with anchor-lang =1.1.2, matching his anchor-cli 1.1.2 and solana-cli 3.1.10; no SBF build)
 - IMPLEMENTED: `scripts/spike-dflow.sh`, calibration example
 - NOT IMPLEMENTED: program tests, app, oracle routes, share card, tier-gated trade, SDK, videos
 

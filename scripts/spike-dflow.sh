@@ -65,5 +65,17 @@ else
 fi
 
 echo
+echo "== fallback: Kalshi public data (no key). Same markets DFlow tokenizes"
+KALSHI="${KALSHI_BASE:-https://external-api.kalshi.com/trade-api/v2}"
+MAXTS=$((NOW + WINDOW))
+if curl -fsS --max-time 30 "$KALSHI/markets?status=open&min_close_ts=$NOW&max_close_ts=$MAXTS&limit=1000" -o "$OUT/kalshi.json"; then
+  echo "open markets closing within 48h: $(jq '.markets | length' "$OUT/kalshi.json" 2>/dev/null)"
+  echo "keys of one market:"
+  jq -r '.markets[0] | keys | join(", ")' "$OUT/kalshi.json" 2>/dev/null || echo "could not parse"
+else
+  echo "Kalshi fetch FAILED (try KALSHI_BASE=https://api.elections.kalshi.com/trade-api/v2)"
+fi
+
+echo
 echo "GO if: closing48h with usable price >= 10, result is clearly yes/no, and anchor builds hello-world."
 echo "Raw files kept in $OUT"
