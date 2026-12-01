@@ -51,7 +51,9 @@ Durable state for recovery. Update after material progress. Never store secrets.
 | DFlow live calls | NOT RUN | sandbox proxy blocks DFlow |
 | `pnpm test` in packages/markets | 26 passed | fixtures from docs; tsc typecheck clean |
 | Reachability from owner's WSL (Dec 1) | Kalshi 200 (both hosts), Polymarket 200, DFlow prod host 403 (needs key), Jupiter base 404 | DFlow dev host `dev-prediction-markets-api.dflow.net` does not resolve from his network (DNS) |
-| Kalshi live response shape | UNVERIFIED | needs owner's sample output |
+| Kalshi live response shape | VERIFIED for one open market; PARTIAL for settled (4 fields) | owner's samples saved in packages/markets/src/fixtures; adapter now at 38 passing tests |
+| Go/no-go: market supply (Dec 1, 20:37 Lagos) | PASSED | first 300 non-combo open markets closing within 48h: 128 pass price/spread/lead filters (more pages not fetched); liquidity filter not yet applied |
+| Go/no-go: `anchor build` on owner's machine | NOT RUN | remaining gate |
 
 Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 
@@ -61,6 +63,10 @@ Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 - Dec 1: demo config may use a lower min_scored on devnet, labelled as demo
 - Dec 1: market data source changed from DFlow dev API to Kalshi public API (no key; reachable from owner's network). DFlow/Jupiter stay as the optional trade step. Reason: DFlow dev host unreachable from owner's network; Passport only needs prices and outcomes. Open: confirm whether the track rewards using DFlow specifically
 - Dec 1: outcomes recorded only when Kalshi status is `finalized` (default), because `resolve_market` is write-once and `determined` markets can still be disputed or amended. `acceptDetermined` option exists; flip only if no market finalizes in time (owner decision)
+- Dec 1: real sample showed `close_time` can be days after the real end (`expected_expiration_time`, `can_close_early`). Adapter uses the earlier of the two as the end, and rejects markets whose `occurrence_datetime` is past or within the 1h lead time (no in-play predictions)
+- Dec 1: real sample had volume_fp 7.78 and a 0.01-size bid: thin quotes are weak benchmarks. Added `minVolumeFp` filter (default 0 = off) pending real volume distribution; unit of `_fp` fields UNVERIFIED
+- Dec 1: combo (multivariate) markets excluded at the API (`mve_filter=exclude`) and in the adapter
+- Dec 1: Kalshi responses over ~300KB get cut off on owner's connection; fetch pages of 50 over HTTP/1.1 with retries
 - Dec 1: price benchmark is the mid of a two-sided quote; zero-bid, crossed or spread > 10% markets are excluded; last-trade price is never used
 
 ## Next Action

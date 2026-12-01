@@ -33,6 +33,17 @@ export interface Market {
   result: KalshiResult;
   /** True for multivariate (combo/parlay) markets, which are never offered for prediction. */
   isCombo: boolean;
+  /**
+   * When the market really ends: the earlier of `close_time` and `expected_expiration_time`.
+   * Kalshi markets can close early (a sports market ends when the game does).
+   */
+  endsAtMs: number;
+  /** When the underlying event starts (`occurrence_datetime`), if Kalshi provides it. */
+  startsAtMs: number | null;
+  /** `volume_fp` as a number (unit not yet verified), or null. */
+  volumeFp: number | null;
+  /** `open_interest_fp` as a number (unit not yet verified), or null. */
+  openInterestFp: number | null;
 }
 
 type Raw = Record<string, unknown>;
@@ -51,6 +62,21 @@ export function dollarsToBps(v: unknown): number | null {
 
 function asString(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 ? v : null;
+}
+
+/** ISO date-time string to epoch ms, or null. */
+export function parseTimeMs(v: unknown): number | null {
+  const s = asString(v);
+  if (s === null) return null;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? t : null;
+}
+
+/** Fixed-point numeric string (like "7.78") to a non-negative number, or null. */
+export function parseFp(v: unknown): number | null {
+  if (typeof v !== "string" || v.trim() === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 /** Normalize one raw Kalshi market object. Returns null if required fields are missing. */
@@ -85,7 +111,25 @@ export function normalizeKalshiMarket(raw: unknown): Market | null {
   const title = asString(r.yes_sub_title) ?? asString(r.title) ?? id;
   // Kalshi marks multivariate markets with `mve_collection_ticker` (docs.kalshi.com).
   const isCombo = asString(r.mve_collection_ticker) !== null;
-  return { source: "kalshi", id, title, closeTimeMs, status, yesPriceBps, spreadBps, result: resultRaw, isCombo };
+
+  const expectedEndMs = parseTimeMs(r.expected_expiration_time);
+  const endsAtMs = expectedEndMs === null ? closeTimeMs : Math.min(closeTimeMs, expectedEndMs);
+
+  return {
+    source: "kalshi",
+    id,
+    title,
+    closeTimeMs,
+    status,
+    yesPriceBps,
+    spreadBps,
+    result: resultRaw,
+    isCombo,
+    endsAtMs,
+    startsAtMs: parseTimeMs(r.occurrence_datetime),
+    volumeFp: parseFp(r.volume_fp),
+    openInterestFp: parseFp(r.open_interest_fp),
+  };
 }
 
 export interface PredictWindow {
@@ -96,12 +140,18 @@ export interface PredictWindow {
   maxCloseInMs: number;
   /** Reject markets whose bid-ask spread is wider than this, because the price is unreliable. */
   maxSpreadBps: number;
+  /**
+   * Reject markets with less traded volume than this (`volume_fp`), because a thin quote is a
+   * weak benchmark. 0 disables the filter. TODO: calibrate from real data before launch.
+   */
+  minVolumeFp: number;
 }
 
 export const DEFAULT_WINDOW = {
   minCloseInMs: 60 * 60 * 1000,
   maxCloseInMs: 72 * 60 * 60 * 1000,
   maxSpreadBps: 1_000,
+  minVolumeFp: 0,
 } as const;
 
 export type Predictable = { ok: true } | { ok: false; reason: string };
@@ -112,9 +162,17 @@ const OPEN_STATUSES = new Set(["active", "open"]);
 export function isPredictable(m: Market, w: PredictWindow): Predictable {
   if (m.isCombo) return { ok: false, reason: "combo-market" };
   if (!OPEN_STATUSES.has(m.status)) return { ok: false, reason: "not-open" };
-  const untilClose = m.closeTimeMs - w.nowMs;
-  if (untilClose < w.minCloseInMs) return { ok: false, reason: "closes-too-soon" };
-  if (untilClose > w.maxCloseInMs) return { ok: false, reason: "closes-too-late" };
+  const untilEnd = m.endsAtMs - w.nowMs;
+  if (untilEnd < w.minCloseInMs) return { ok: false, reason: "closes-too-soon" };
+  if (untilEnd > w.maxCloseInMs) return { ok: false, reason: "closes-too-late" };
+  // Never offer a market whose event is under way or about to start: live information
+  // would beat the price snapshot.
+  if (m.startsAtMs !== null && m.startsAtMs - w.nowMs < w.minCloseInMs) {
+    return { ok: false, reason: "event-started-or-imminent" };
+  }
+  if (w.minVolumeFp > 0 && (m.volumeFp === null || m.volumeFp < w.minVolumeFp)) {
+    return { ok: false, reason: "illiquid" };
+  }
   if (m.yesPriceBps === null || m.spreadBps === null) return { ok: false, reason: "no-reliable-price" };
   if (m.yesPriceBps < MIN_MARKET_PRICE_BPS || m.yesPriceBps > MAX_MARKET_PRICE_BPS) {
     return { ok: false, reason: "price-out-of-range" };

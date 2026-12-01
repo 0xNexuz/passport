@@ -6,10 +6,14 @@ import {
   marketHash,
   marketHashHex,
   normalizeKalshiMarket,
+  parseFp,
+  parseTimeMs,
   resolvedOutcome,
   type Market,
   type PredictWindow,
 } from "./kalshi";
+import realOpen from "./fixtures/kalshi-open-real.json";
+import realSettled from "./fixtures/kalshi-settled-real.json";
 
 // FIXTURES are built from Kalshi's documented schema. They are NOT real API responses.
 const NOW = Date.parse("2026-12-02T12:00:00Z");
@@ -148,6 +152,85 @@ describe("resolvedOutcome", () => {
     expect(resolvedOutcome(m)).toBeNull();
     expect(resolvedOutcome(m, { acceptDetermined: true })).toBe(2);
     expect(resolvedOutcome(market({ status: "disputed", result: "no" }), { acceptDetermined: true })).toBeNull();
+  });
+});
+
+describe("real Kalshi samples (captured by the repo owner on 2026-12-01; long text fields trimmed)", () => {
+  const open = normalizeKalshiMarket(realOpen);
+  const before = (iso: string): PredictWindow => ({ nowMs: Date.parse(iso), ...DEFAULT_WINDOW });
+
+  it("normalizes the real open market", () => {
+    expect(open).not.toBeNull();
+    expect(open).toMatchObject({
+      id: "KXLIGMAGGAME-26DEC011430AMIANG-ANG",
+      title: "Angers Ducs",
+      status: "active",
+      yesPriceBps: 7150,
+      spreadBps: 2100,
+      result: "",
+      isCombo: false,
+      volumeFp: 7.78,
+      openInterestFp: 7.78,
+    });
+  });
+  it("uses the earlier expected expiration, not the later close_time", () => {
+    expect(open!.closeTimeMs).toBe(Date.parse("2026-12-03T19:30:00Z"));
+    expect(open!.endsAtMs).toBe(Date.parse("2026-12-01T22:30:00Z"));
+    expect(open!.startsAtMs).toBe(Date.parse("2026-12-01T22:30:00Z"));
+  });
+  it("is rejected for its wide spread, and later once the game is near", () => {
+    expect(isPredictable(open!, before("2026-12-01T20:00:00Z"))).toEqual({ ok: false, reason: "spread-too-wide" });
+    expect(isPredictable(open!, before("2026-12-01T22:00:00Z"))).toEqual({ ok: false, reason: "closes-too-soon" });
+  });
+  it("would be accepted with a looser spread limit, and rejected as illiquid with a volume floor", () => {
+    const loose = { ...before("2026-12-01T20:00:00Z"), maxSpreadBps: 5_000 };
+    expect(isPredictable(open!, loose)).toEqual({ ok: true });
+    expect(isPredictable(open!, { ...loose, minVolumeFp: 10 })).toEqual({ ok: false, reason: "illiquid" });
+  });
+  it("maps the real finalized 'no' result to outcome 2", () => {
+    const settled = normalizeKalshiMarket({ ...realSettled, yes_bid_dollars: "0.01", yes_ask_dollars: "0.02" });
+    expect(settled).not.toBeNull();
+    expect(resolvedOutcome(settled!)).toBe(2);
+  });
+});
+
+describe("end time, event start and liquidity", () => {
+  it("uses the earlier of close_time and expected_expiration_time", () => {
+    const early = market({ close_time: hours(24), expected_expiration_time: hours(0.5) });
+    expect(early.endsAtMs).toBe(NOW + 0.5 * 3_600_000);
+    expect(isPredictable(early, win)).toEqual({ ok: false, reason: "closes-too-soon" });
+  });
+  it("ignores an expected expiration later than close_time", () => {
+    const m = market({ close_time: hours(24), expected_expiration_time: hours(100) });
+    expect(m.endsAtMs).toBe(NOW + 24 * 3_600_000);
+    expect(isPredictable(m, win).ok).toBe(true);
+  });
+  it("ignores an unparseable expected expiration", () => {
+    expect(market({ expected_expiration_time: "soon" }).endsAtMs).toBe(NOW + 24 * 3_600_000);
+  });
+  it("rejects events that started or start within the lead time", () => {
+    for (const h of [-2, 0, 0.5]) {
+      expect(isPredictable(market({ occurrence_datetime: hours(h) }), win)).toEqual({
+        ok: false,
+        reason: "event-started-or-imminent",
+      });
+    }
+    expect(isPredictable(market({ occurrence_datetime: hours(3) }), win).ok).toBe(true);
+  });
+  it("applies the volume floor only when set, and fails closed on unknown volume", () => {
+    const withVol = { ...win, minVolumeFp: 10 };
+    expect(isPredictable(market({ volume_fp: "50" }), withVol).ok).toBe(true);
+    expect(isPredictable(market({ volume_fp: "10" }), withVol).ok).toBe(true);
+    expect(isPredictable(market({ volume_fp: "9.99" }), withVol)).toEqual({ ok: false, reason: "illiquid" });
+    expect(isPredictable(market({ volume_fp: undefined }), withVol)).toEqual({ ok: false, reason: "illiquid" });
+    expect(isPredictable(market({ volume_fp: undefined }), win).ok).toBe(true);
+  });
+  it("parseFp and parseTimeMs fail closed", () => {
+    for (const bad of [undefined, null, "", " ", "x", "-1", 5, {}]) expect(parseFp(bad)).toBeNull();
+    expect(parseFp("7.78")).toBe(7.78);
+    expect(parseFp("0")).toBe(0);
+    for (const bad of [undefined, null, "", "nope", 5]) expect(parseTimeMs(bad)).toBeNull();
+    expect(parseTimeMs("2026-12-01T22:30:00Z")).toBe(Date.parse("2026-12-01T22:30:00Z"));
   });
 });
 
