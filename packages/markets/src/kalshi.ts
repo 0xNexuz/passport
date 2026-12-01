@@ -31,6 +31,8 @@ export interface Market {
   /** YES ask minus bid in bps, or null when there is no reliable quote. */
   spreadBps: number | null;
   result: KalshiResult;
+  /** True for multivariate (combo/parlay) markets, which are never offered for prediction. */
+  isCombo: boolean;
 }
 
 type Raw = Record<string, unknown>;
@@ -81,7 +83,9 @@ export function normalizeKalshiMarket(raw: unknown): Market | null {
   }
 
   const title = asString(r.yes_sub_title) ?? asString(r.title) ?? id;
-  return { source: "kalshi", id, title, closeTimeMs, status, yesPriceBps, spreadBps, result: resultRaw };
+  // Kalshi marks multivariate markets with `mve_collection_ticker` (docs.kalshi.com).
+  const isCombo = asString(r.mve_collection_ticker) !== null;
+  return { source: "kalshi", id, title, closeTimeMs, status, yesPriceBps, spreadBps, result: resultRaw, isCombo };
 }
 
 export interface PredictWindow {
@@ -106,6 +110,7 @@ const OPEN_STATUSES = new Set(["active", "open"]);
 
 /** Can a user commit a prediction on this market right now? */
 export function isPredictable(m: Market, w: PredictWindow): Predictable {
+  if (m.isCombo) return { ok: false, reason: "combo-market" };
   if (!OPEN_STATUSES.has(m.status)) return { ok: false, reason: "not-open" };
   const untilClose = m.closeTimeMs - w.nowMs;
   if (untilClose < w.minCloseInMs) return { ok: false, reason: "closes-too-soon" };

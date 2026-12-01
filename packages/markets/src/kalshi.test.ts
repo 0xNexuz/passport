@@ -101,6 +101,13 @@ describe("isPredictable", () => {
     expect(isPredictable(market(), win)).toEqual({ ok: true });
     expect(isPredictable(market({ status: "open" }), win)).toEqual({ ok: true });
   });
+  it("flags and rejects combo markets, and not plain ones", () => {
+    expect(market().isCombo).toBe(false);
+    expect(market({ mve_collection_ticker: "" }).isCombo).toBe(false);
+    const combo = market({ mve_collection_ticker: "KXMVECROSSCATEGORY" });
+    expect(combo.isCombo).toBe(true);
+    expect(isPredictable(combo, win)).toEqual({ ok: false, reason: "combo-market" });
+  });
   it.each([
     ["not-open", { status: "closed" }],
     ["not-open", { status: "determined" }],
