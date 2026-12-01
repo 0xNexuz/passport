@@ -1,0 +1,8 @@
+[package]
+name = "passport-math"
+version = "0.1.0"
+edition = "2021"
+description = "Pure integer scoring maths for Forecaster Passport (Brier score and skill versus the market)"
+license = "MIT"
+
+[dependencies]

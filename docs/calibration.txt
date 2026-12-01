@@ -1,0 +1,30 @@
+# Monte Carlo output, simulated world (NOT real-market evidence)
+# cargo run --release -q -p passport-math --example calibrate
+thresholds: min_scored=30 t1=300 t2=800 t3=1500 bps   edge_sd=0.1   trials=20000
+share of simulated forecasters reaching each tier at n resolved predictions
+
+forecaster            n    tier0    tier1    tier2    tier3   median skill
+copy market +-3%     10   100.0%     0.0%     0.0%     0.0%      -46
+copy market +-3%     20   100.0%     0.0%     0.0%     0.0%      -50
+copy market +-3%     30    91.2%     8.8%     0.0%     0.0%      -48
+copy market +-3%     50    96.0%     4.0%     0.0%     0.0%      -46
+copy market +-3%    100    99.3%     0.7%     0.0%     0.0%      -47
+
+copy market +-10%    10   100.0%     0.0%     0.0%     0.0%     -465
+copy market +-10%    20   100.0%     0.0%     0.0%     0.0%     -493
+copy market +-10%    30    82.3%    11.6%     5.2%     0.9%     -482
+copy market +-10%    50    89.2%     8.7%     2.0%     0.1%     -490
+copy market +-10%   100    96.1%     3.7%     0.2%     0.0%     -498
+
+random guesser       10   100.0%     0.0%     0.0%     0.0%    -7975
+random guesser       20   100.0%     0.0%     0.0%     0.0%    -8122
+random guesser       30    99.1%     0.4%     0.3%     0.2%    -7909
+random guesser       50    99.9%     0.1%     0.0%     0.0%    -7869
+random guesser      100   100.0%     0.0%     0.0%     0.0%    -7880
+
+informed             10   100.0%     0.0%     0.0%     0.0%      491
+informed             20   100.0%     0.0%     0.0%     0.0%      494
+informed             30    39.5%    25.2%    25.5%     9.8%      514
+informed             50    37.4%    31.7%    26.3%     4.6%      501
+informed            100    32.5%    43.6%    23.2%     0.7%      504
+
