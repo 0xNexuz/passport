@@ -28,6 +28,7 @@ const raw = (over: Record<string, unknown> = {}) => ({
   close_time: hours(24),
   yes_bid_dollars: "0.4000",
   yes_ask_dollars: "0.4400",
+  volume_fp: "5000",
   result: "",
   ...over,
 });
@@ -178,12 +179,16 @@ describe("real Kalshi samples (captured by the repo owner on 2026-12-01; long te
     expect(open!.endsAtMs).toBe(Date.parse("2026-12-01T22:30:00Z"));
     expect(open!.startsAtMs).toBe(Date.parse("2026-12-01T22:30:00Z"));
   });
-  it("is rejected for its wide spread, and later once the game is near", () => {
-    expect(isPredictable(open!, before("2026-12-01T20:00:00Z"))).toEqual({ ok: false, reason: "spread-too-wide" });
+  it("is rejected as illiquid, for its wide spread without a volume floor, and later once the game is near", () => {
+    expect(isPredictable(open!, before("2026-12-01T20:00:00Z"))).toEqual({ ok: false, reason: "illiquid" });
+    expect(isPredictable(open!, { ...before("2026-12-01T20:00:00Z"), minVolumeFp: 0 })).toEqual({
+      ok: false,
+      reason: "spread-too-wide",
+    });
     expect(isPredictable(open!, before("2026-12-01T22:00:00Z"))).toEqual({ ok: false, reason: "closes-too-soon" });
   });
   it("would be accepted with a looser spread limit, and rejected as illiquid with a volume floor", () => {
-    const loose = { ...before("2026-12-01T20:00:00Z"), maxSpreadBps: 5_000 };
+    const loose = { ...before("2026-12-01T20:00:00Z"), maxSpreadBps: 5_000, minVolumeFp: 0 };
     expect(isPredictable(open!, loose)).toEqual({ ok: true });
     expect(isPredictable(open!, { ...loose, minVolumeFp: 10 })).toEqual({ ok: false, reason: "illiquid" });
   });
@@ -223,7 +228,8 @@ describe("end time, event start and liquidity", () => {
     expect(isPredictable(market({ volume_fp: "10" }), withVol).ok).toBe(true);
     expect(isPredictable(market({ volume_fp: "9.99" }), withVol)).toEqual({ ok: false, reason: "illiquid" });
     expect(isPredictable(market({ volume_fp: undefined }), withVol)).toEqual({ ok: false, reason: "illiquid" });
-    expect(isPredictable(market({ volume_fp: undefined }), win).ok).toBe(true);
+    expect(isPredictable(market({ volume_fp: undefined }), win)).toEqual({ ok: false, reason: "illiquid" });
+    expect(isPredictable(market({ volume_fp: undefined }), { ...win, minVolumeFp: 0 }).ok).toBe(true);
   });
   it("parseFp and parseTimeMs fail closed", () => {
     for (const bad of [undefined, null, "", " ", "x", "-1", 5, {}]) expect(parseFp(bad)).toBeNull();

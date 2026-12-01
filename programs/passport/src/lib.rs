@@ -11,7 +11,7 @@
 use anchor_lang::prelude::*;
 use passport_math as pm;
 
-declare_id!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS");
+declare_id!("C9U6SQGK8AkDGPZv3miYz7GZj7Pi795hiBrbWSztXZ8W");
 
 const CONFIG_SEED: &[u8] = b"config";
 const MARKET_SEED: &[u8] = b"market";

@@ -65,6 +65,8 @@ Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 - Dec 1: outcomes recorded only when Kalshi status is `finalized` (default), because `resolve_market` is write-once and `determined` markets can still be disputed or amended. `acceptDetermined` option exists; flip only if no market finalizes in time (owner decision)
 - Dec 1: real sample showed `close_time` can be days after the real end (`expected_expiration_time`, `can_close_early`). Adapter uses the earlier of the two as the end, and rejects markets whose `occurrence_datetime` is past or within the 1h lead time (no in-play predictions)
 - Dec 1: real sample had volume_fp 7.78 and a 0.01-size bid: thin quotes are weak benchmarks. Added `minVolumeFp` filter (default 0 = off) pending real volume distribution; unit of `_fp` fields UNVERIFIED
+- Dec 1: program ID is C9U6SQGK8AkDGPZv3miYz7GZj7Pi795hiBrbWSztXZ8W (from owner's `anchor keys sync`; keypair lives only on his machine in target/deploy, gitignored)
+- Dec 1: default minVolumeFp set to 1000 from owner's sample (169 tight-spread markets: 166 >=10, 163 >=100, 137 >=1000, 60 >=10000); unit of volume_fp still UNVERIFIED
 - Dec 1: combo (multivariate) markets excluded at the API (`mve_filter=exclude`) and in the adapter
 - Dec 1: Kalshi responses over ~300KB get cut off on owner's connection; fetch pages of 50 over HTTP/1.1 with retries
 - Dec 1: price benchmark is the mid of a two-sided quote; zero-bid, crossed or spread > 10% markets are excluded; last-trade price is never used

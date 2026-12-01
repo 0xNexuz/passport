@@ -3,10 +3,10 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-passport = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+passport = "C9U6SQGK8AkDGPZv3miYz7GZj7Pi795hiBrbWSztXZ8W"
 
 [programs.devnet]
-passport = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+passport = "C9U6SQGK8AkDGPZv3miYz7GZj7Pi795hiBrbWSztXZ8W"
 
 [provider]
 cluster = "devnet"
