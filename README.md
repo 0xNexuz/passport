@@ -20,8 +20,8 @@ Built for the Solana Perps & Prediction Markets hackathon. Work started Dec 1 20
 |---|---|
 | Scoring maths (`crates/passport-math`) | REAL — LOCAL: 14 unit tests pass (`cargo test -p passport-math`) |
 | Tier thresholds | SIMULATED: Monte Carlo only, see `docs/calibration.txt`. Not real-market evidence |
-| Anchor program (`programs/passport`) | UNVERIFIED: compiles on host (`cargo check`); not SBF-built, not deployed, no validator tests |
-| DFlow integration | UNVERIFIED: API shape from docs; no live call made yet |
+| Anchor program (`programs/passport`) | PARTIAL: builds for Solana (`anchor build`, 230 KB); not deployed, no validator tests yet |
+| Market data (`packages/markets`, Kalshi public API) | REAL — LOCAL: 38 tests, some on real captured samples; no live fetch code yet |
 | App, oracle/relayer, share card | NOT IMPLEMENTED |
 | Resolved-market evidence | NOT IMPLEMENTED (needs predictions on markets that close and resolve) |
 | Real mainnet trade | NOT IMPLEMENTED; tier gate is app-level advisory in v1 |

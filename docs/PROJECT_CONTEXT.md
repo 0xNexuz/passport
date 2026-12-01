@@ -53,7 +53,7 @@ Durable state for recovery. Update after material progress. Never store secrets.
 | Reachability from owner's WSL (Dec 1) | Kalshi 200 (both hosts), Polymarket 200, DFlow prod host 403 (needs key), Jupiter base 404 | DFlow dev host `dev-prediction-markets-api.dflow.net` does not resolve from his network (DNS) |
 | Kalshi live response shape | VERIFIED for one open market; PARTIAL for settled (4 fields) | owner's samples saved in packages/markets/src/fixtures; adapter now at 38 passing tests |
 | Go/no-go: market supply (Dec 1, 20:37 Lagos) | PASSED | first 300 non-combo open markets closing within 48h: 128 pass price/spread/lead filters (more pages not fetched); liquidity filter not yet applied |
-| Go/no-go: `anchor build` on owner's machine | NOT RUN | remaining gate |
+| Go/no-go: `anchor build` on owner's machine (Dec 1) | PASSED | anchor-cli 1.1.2, solana-cli 3.1.10; passport.so 230064 bytes, sha256 6665383b6ade389f781738c147ada8043855a05458c1f0a4d3cbf78b89c81aee at commit 6be0af6; IDL generated; keypair address matches declare_id |
 
 Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 
