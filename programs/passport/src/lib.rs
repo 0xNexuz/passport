@@ -16,6 +16,8 @@ const CONFIG_SEED: &[u8] = b"config";
 const MARKET_SEED: &[u8] = b"market";
 const PRED_SEED: &[u8] = b"pred";
 const PASSPORT_SEED: &[u8] = b"passport";
+const TICKER_SEED: &[u8] = b"ticker";
+const MAX_TICKER_LEN: usize = 64;
 
 #[program]
 pub mod passport {
@@ -64,6 +66,27 @@ pub mod passport {
         c.tier2_bps = tier2_bps;
         c.tier3_bps = tier3_bps;
         emit!(ConfigUpdated { oracle, min_scored, tier1_bps, tier2_bps, tier3_bps });
+        Ok(())
+    }
+
+    /// Record which market a hash stands for, so anyone can look a prediction's market up
+    /// on-chain. Permissionless and repeatable: the program itself checks that
+    /// `market_hash == sha256("kalshi:" + ticker)`, so a wrong mapping cannot be stored.
+    pub fn register_market(
+        ctx: Context<RegisterMarket>,
+        market_hash: [u8; 32],
+        ticker: String,
+    ) -> Result<()> {
+        require!(
+            !ticker.is_empty() && ticker.len() <= MAX_TICKER_LEN,
+            PassportError::InvalidTicker
+        );
+        let expected = solana_sha256_hasher::hashv(&[b"kalshi:", ticker.as_bytes()]);
+        require!(expected.to_bytes() == market_hash, PassportError::InvalidTicker);
+        let info = &mut ctx.accounts.market_info;
+        info.market_hash = market_hash;
+        info.ticker = ticker;
+        info.bump = ctx.bumps.market_info;
         Ok(())
     }
 
@@ -193,6 +216,15 @@ pub struct MarketResult {
 
 #[account]
 #[derive(InitSpace)]
+pub struct MarketInfo {
+    pub market_hash: [u8; 32],
+    #[max_len(64)]
+    pub ticker: String,
+    pub bump: u8,
+}
+
+#[account]
+#[derive(InitSpace)]
 pub struct Prediction {
     pub user: Pubkey,
     pub market_hash: [u8; 32],
@@ -239,6 +271,22 @@ pub struct UpdateConfig<'info> {
     pub config: Account<'info, Config>,
     #[account(address = config.admin @ PassportError::NotAdmin)]
     pub admin: Signer<'info>,
+}
+
+#[derive(Accounts)]
+#[instruction(market_hash: [u8; 32])]
+pub struct RegisterMarket<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 8 + MarketInfo::INIT_SPACE,
+        seeds = [TICKER_SEED, market_hash.as_ref()],
+        bump
+    )]
+    pub market_info: Account<'info, MarketInfo>,
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
@@ -370,4 +418,6 @@ pub enum PassportError {
     MathOverflow,
     #[msg("Only the admin may do this")]
     NotAdmin,
+    #[msg("Ticker is empty, too long, or does not match the market hash")]
+    InvalidTicker,
 }

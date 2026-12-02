@@ -2,7 +2,8 @@
 //
 //   npx tsx cli.ts list [--limit 15] [--hours 72] [--pages 12]
 //   npx tsx cli.ts commit --ticker <KALSHI_TICKER> --prob <1-99> [--user <keypair.json>] [--dry-run]
-//   npx tsx cli.ts resolve [--dry-run]
+//   npx tsx cli.ts resolve [--dry-run]      (finds markets and predictions on-chain; no local log needed)
+//   npx tsx cli.ts backfill                 (registers on-chain the tickers of predictions made before the registry existed)
 //   npx tsx cli.ts show [--user <keypair.json> | --address <PUBKEY>]
 //
 // The oracle key (default ~/passport-oracle.json) co-signs commits and pays fees. Keys are read
@@ -17,9 +18,10 @@ import {
   DEFAULT_WINDOW, isPredictable, marketHash, marketHashHex, normalizeKalshiMarket, resolvedOutcome,
   type Market,
 } from "../packages/markets/src/kalshi";
+import bs58 from "bs58";
 import {
-  commitIx, decodeMarketResult, decodePassport, decodePrediction, marketPda, passportPda,
-  predictionPda, resolveIx, scoreIx,
+  PROGRAM_ID, accountDisc, commitIx, decodeMarketInfo, decodeMarketResult, decodePassport,
+  decodePrediction, marketPda, passportPda, predictionPda, registerIx, resolveIx, scoreIx, tickerPda,
 } from "./lib";
 
 const KALSHI = process.env.KALSHI_BASE ?? "https://external-api.kalshi.com/trade-api/v2";
@@ -164,8 +166,10 @@ async function commit() {
   if (await conn.getAccountInfo(marketPda(hash))) throw new Error("market already has an on-chain result");
   if (flag("dry-run")) return console.log("dry run: nothing sent");
 
-  const ix = commitIx(user.publicKey, oracle.publicKey, hash, probBps, market.yesPriceBps!);
-  const tx = new Transaction().add(ix);
+  // Register the ticker on-chain in the same transaction, so the market can always be looked up.
+  const tx = new Transaction()
+    .add(registerIx(oracle.publicKey, hash, market.id))
+    .add(commitIx(user.publicKey, oracle.publicKey, hash, probBps, market.yesPriceBps!));
   tx.feePayer = oracle.publicKey;
   let signature: string | null = null;
   try {
@@ -195,17 +199,37 @@ function readLog(): any[] {
   return readFileSync(LOG, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
 
+/** All accounts of one type owned by the program. */
+async function programAccounts(conn: Connection, name: Parameters<typeof accountDisc>[0]) {
+  return conn.getProgramAccounts(PROGRAM_ID, {
+    filters: [{ memcmp: { offset: 0, bytes: bs58.encode(accountDisc(name)) } }],
+  });
+}
+
 async function resolve() {
   const conn = connect();
   const oracle = oracleKey();
-  const records = readLog();
-  const tickers = [...new Set(records.map((r) => r.ticker as string))];
-  console.log(`${records.length} logged predictions on ${tickers.length} markets`);
-  for (const ticker of tickers) {
-    const { market } = await fetchMarket(ticker);
-    const hash = marketHash(market);
+  const infos = (await programAccounts(conn, "MarketInfo")).map((a) => decodeMarketInfo(a.account.data));
+  const preds = (await programAccounts(conn, "Prediction")).map((a) => decodePrediction(a.account.data));
+  const tickerByHash = new Map(infos.map((m) => [m.hash.toString("hex"), m.ticker]));
+  const orphans = preds.filter((p) => !tickerByHash.has(p.hash.toString("hex"))).length;
+  console.log(`${preds.length} predictions on-chain across ${tickerByHash.size} registered markets`);
+  if (orphans > 0) console.log(`WARNING: ${orphans} predictions have no registered ticker. Run: npx tsx cli.ts backfill`);
+  let resolvedNow = 0;
+  let scoredNow = 0;
+  for (const [hashHex, ticker] of tickerByHash) {
+    const hash = Buffer.from(hashHex, "hex");
+    const open = preds.filter((p) => p.hash.toString("hex") === hashHex && !p.scored);
     let onchain = await conn.getAccountInfo(marketPda(hash));
     if (!onchain) {
+      if (open.length === 0) continue; // nothing waiting on this market
+      let market: Market;
+      try {
+        market = (await fetchMarket(ticker)).market;
+      } catch (e) {
+        console.log(`- ${ticker}: could not read from Kalshi (${describe(e)})`);
+        continue;
+      }
       const outcome = resolvedOutcome(market); // finalized yes/no only
       if (outcome === null) {
         console.log(`- ${ticker}: not final yet (status ${market.status}, result '${market.result}')`);
@@ -215,19 +239,28 @@ async function resolve() {
       if (flag("dry-run")) continue;
       const sig = await sendAndConfirmTransaction(conn, new Transaction().add(resolveIx(oracle.publicKey, hash, outcome)), [oracle]);
       console.log(`  resolved: ${sig}`);
+      resolvedNow++;
       onchain = await conn.getAccountInfo(marketPda(hash));
-    } else {
-      console.log(`- ${ticker}: already resolved on-chain (outcome ${decodeMarketResult(onchain.data).outcome})`);
     }
     if (!onchain || flag("dry-run")) continue;
-    for (const r of records.filter((x) => x.ticker === ticker)) {
-      const user = new PublicKey(r.user);
-      const predInfo = await conn.getAccountInfo(predictionPda(user, hash));
-      if (!predInfo) { console.log(`  ${r.user}: no prediction account found`); continue; }
-      if (decodePrediction(predInfo.data).scored) { console.log(`  ${r.user}: already scored`); continue; }
-      const sig = await sendAndConfirmTransaction(conn, new Transaction().add(scoreIx(user, hash)), [oracle]);
-      console.log(`  ${r.user}: scored ${sig}`);
+    for (const p of open) {
+      const sig = await sendAndConfirmTransaction(conn, new Transaction().add(scoreIx(new PublicKey(p.user), hash)), [oracle]);
+      console.log(`  ${ticker}: scored ${p.user} (${sig})`);
+      scoredNow++;
     }
+  }
+  console.log(`done: ${resolvedNow} markets resolved, ${scoredNow} predictions scored this run`);
+}
+
+async function backfill() {
+  const conn = connect();
+  const oracle = oracleKey();
+  const tickers = [...new Set(readLog().map((r) => r.ticker as string))];
+  for (const ticker of tickers) {
+    const hash = marketHash({ source: "kalshi", id: ticker });
+    if (await conn.getAccountInfo(tickerPda(hash))) { console.log(`- ${ticker}: already registered`); continue; }
+    const sig = await sendAndConfirmTransaction(conn, new Transaction().add(registerIx(oracle.publicKey, hash, ticker)), [oracle]);
+    console.log(`- ${ticker}: registered (${sig})`);
   }
 }
 
@@ -241,10 +274,10 @@ async function show() {
   console.log({ ...p, sumUserBrier: p.sumUserBrier.toString(), sumMarketBrier: p.sumMarketBrier.toString(), skillPct: p.skillBps / 100 });
 }
 
-const commands: Record<string, () => Promise<void>> = { list, commit, resolve, show };
+const commands: Record<string, () => Promise<void>> = { list, commit, resolve, backfill, show };
 const run = commands[process.argv[2] ?? ""];
 if (!run) {
-  console.log("usage: npx tsx cli.ts <list|commit|resolve|show> [options]   (see top of scripts/cli.ts)");
+  console.log("usage: npx tsx cli.ts <list|commit|resolve|backfill|show> [options]   (see top of scripts/cli.ts)");
   process.exit(1);
 }
 run().catch((e) => {

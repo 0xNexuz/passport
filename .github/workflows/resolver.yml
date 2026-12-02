@@ -1,0 +1,40 @@
+name: Resolver
+# Records finalized market results on devnet and scores the predictions waiting on them.
+# Runs on a schedule so passports update without anyone running a command.
+# Needs the repository secret ORACLE_KEYPAIR_JSON (the contents of the oracle keypair file).
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: resolver
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HAS_KEY: ${{ secrets.ORACLE_KEYPAIR_JSON != '' }}
+    steps:
+      - name: Skip when the oracle key is not configured
+        if: env.HAS_KEY != 'true'
+        run: echo "ORACLE_KEYPAIR_JSON secret is not set; nothing to do."
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          node-version: 22
+      - name: Resolve and score
+        if: env.HAS_KEY == 'true'
+        working-directory: scripts
+        env:
+          ORACLE_KEYPAIR_JSON: ${{ secrets.ORACLE_KEYPAIR_JSON }}
+        run: |
+          npm ci --silent
+          umask 077
+          printf '%s' "$ORACLE_KEYPAIR_JSON" > "$RUNNER_TEMP/oracle.json"
+          ORACLE_KEYPAIR="$RUNNER_TEMP/oracle.json" npx tsx cli.ts resolve
+          rm -f "$RUNNER_TEMP/oracle.json"

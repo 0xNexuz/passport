@@ -26,6 +26,7 @@ const E_INVALID_OUTCOME: u32 = 6004;
 const E_ALREADY_SCORED: u32 = 6005;
 const E_NOT_ORACLE: u32 = 6006;
 const E_NOT_ADMIN: u32 = 6008;
+const E_INVALID_TICKER: u32 = 6009;
 // Anchor framework errors.
 const E_CONSTRAINT_SEEDS: u32 = 2006;
 const E_ACCOUNT_NOT_INITIALIZED: u32 = 3012;
@@ -125,6 +126,25 @@ fn update_config_ix(admin: &Pubkey, oracle: Pubkey, min: u32, t1: i32, t2: i32, 
             tier3_bps: t3,
         }
         .data(),
+    }
+}
+
+fn ticker_hash(ticker: &str) -> [u8; 32] {
+    solana_sha256_hasher::hashv(&[b"kalshi:", ticker.as_bytes()]).to_bytes()
+}
+fn ticker_pda(h: &[u8; 32]) -> Pubkey {
+    pda(&[b"ticker", h])
+}
+fn register_ix(payer: &Pubkey, h: [u8; 32], ticker: &str) -> Instruction {
+    Instruction {
+        program_id: passport::ID,
+        accounts: passport::accounts::RegisterMarket {
+            payer: *payer,
+            market_info: ticker_pda(&h),
+            system_program: system_program::ID,
+        }
+        .to_account_metas(None),
+        data: passport::instruction::RegisterMarket { market_hash: h, ticker: ticker.to_string() }.data(),
     }
 }
 
@@ -405,6 +425,63 @@ fn print_instruction_encodings() {
     dump("commit", commit_ix(&user, &oracle, h, 6_300, 4_200));
     dump("resolve", resolve_ix(&oracle, h, 2));
     dump("score", score_ix(&user, h));
+    let t = "KXWMTCC-26DEC05-T99";
+    dump("register", register_ix(&oracle, ticker_hash(t), t));
+}
+
+// ------------------------------------------------------------------ market registry
+
+#[test]
+fn anyone_can_register_a_market_and_it_is_repeatable() {
+    let mut env = Env::new();
+    let stranger = env.user();
+    let ticker = "KXMLSSCORE-26DEC02STLLAFC-STL1LAFC1";
+    let h = ticker_hash(ticker);
+    // Known value: the same hash the TypeScript client produced for the first live prediction.
+    let hex: String = h.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(hex, "9827ff6dd9facb12ea2a117fb0af4b7399a748e3d85be22f6d97c87d153731a6");
+
+    send(&mut env.svm, register_ix(&stranger.pubkey(), h, ticker), &stranger, &[&stranger]).expect("register");
+    send(&mut env.svm, register_ix(&stranger.pubkey(), h, ticker), &stranger, &[&stranger]).expect("register again");
+    let acc = env.svm.get_account(&ticker_pda(&h)).expect("market info");
+    let info = passport::MarketInfo::try_deserialize(&mut &acc.data[..]).expect("decode");
+    assert_eq!(info.ticker, ticker);
+    assert_eq!(info.market_hash, h);
+}
+
+#[test]
+fn a_wrong_or_malformed_ticker_cannot_be_registered() {
+    let mut env = Env::new();
+    let user = env.user();
+    let h = ticker_hash("REAL-TICKER");
+    // A different ticker for the same hash.
+    assert_custom(send(&mut env.svm, register_ix(&user.pubkey(), h, "FAKE-TICKER"), &user, &[&user]), E_INVALID_TICKER);
+    // Empty and over-long tickers, even with a matching hash.
+    assert_custom(send(&mut env.svm, register_ix(&user.pubkey(), ticker_hash(""), ""), &user, &[&user]), E_INVALID_TICKER);
+    let long = "X".repeat(65);
+    assert_custom(send(&mut env.svm, register_ix(&user.pubkey(), ticker_hash(&long), &long), &user, &[&user]), E_INVALID_TICKER);
+    // The longest allowed ticker works.
+    let max = "X".repeat(64);
+    send(&mut env.svm, register_ix(&user.pubkey(), ticker_hash(&max), &max), &user, &[&user]).expect("64 chars");
+    // A registered mapping cannot be overwritten with another ticker.
+    send(&mut env.svm, register_ix(&user.pubkey(), h, "REAL-TICKER"), &user, &[&user]).expect("register real");
+    assert_custom(send(&mut env.svm, register_ix(&user.pubkey(), h, "OTHER"), &user, &[&user]), E_INVALID_TICKER);
+}
+
+#[test]
+fn register_and_commit_fit_in_one_transaction() {
+    let mut env = Env::new();
+    let user = env.user();
+    let ticker = "KXWMTCC-26DEC05-T99";
+    let h = ticker_hash(ticker);
+    let oracle = env.oracle.insecure_clone();
+    env.svm.expire_blockhash();
+    let ixs = [register_ix(&oracle.pubkey(), h, ticker), commit_ix(&user.pubkey(), &oracle.pubkey(), h, 4_000, 5_050)];
+    let msg = Message::new(&ixs, Some(&oracle.pubkey()));
+    let tx = Transaction::new(&[&oracle, &user], msg, env.svm.latest_blockhash());
+    env.svm.send_transaction(tx).expect("register + commit");
+    assert_eq!(env.prediction(&user.pubkey(), &h).prob_bps, 4_000);
+    assert!(env.svm.get_account(&ticker_pda(&h)).is_some());
 }
 
 // ------------------------------------------------------------------ commit attacks

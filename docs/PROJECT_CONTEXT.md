@@ -79,6 +79,9 @@ Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 - Dec 2: UI direction approved by owner (design canvas, 4 screens + brand board): editorial serif, pixel mascot Blip, passport booklet, leaderboard with guardrails (min resolved calls, 'early results', skill first). Guest-passport decision still open
 - Dec 2: mag-build-standard audit run; findings and roadmap reflected in README. Top gaps: no resolved+scored evidence on devnet yet; web app and oracle server not built; hash-to-ticker mapping lives off-chain
 - Dec 2: added LICENSE (MIT), CI workflow (maths, adapter, CLI types), logo/favicon
+- Dec 2: owner decisions: Privy for sign-in (email for non-crypto users, external wallets for crypto users) instead of a browser-only guest wallet; pm-AMM track dropped; passports must update automatically; 3 testers ready (1 mobile, 2 desktop)
+- Dec 2: added permissionless `register_market(hash, ticker)` (program verifies sha256('kalshi:'+ticker) == hash; MarketInfo PDA ['ticker', hash]; error InvalidTicker = 6009). CLI commit now registers + commits in one tx; `resolve` enumerates MarketInfo and Prediction accounts on-chain (no local log); `backfill` registers the 5 pre-registry tickers. 3 new LiteSVM tests + parity line compile but are NOT yet run on the SBF build; program upgrade on devnet NOT yet done
+- Dec 2: `.github/workflows/resolver.yml` runs `cli.ts resolve` every 15 min when secret ORACLE_KEYPAIR_JSON is set (owner must add it; not yet run)
 - Dec 1: combo (multivariate) markets excluded at the API (`mve_filter=exclude`) and in the adapter
 - Dec 1: Kalshi responses over ~300KB get cut off on owner's connection; fetch pages of 50 over HTTP/1.1 with retries
 - Dec 1: price benchmark is the mid of a two-sided quote; zero-bid, crossed or spread > 10% markets are excluded; last-trade price is never used

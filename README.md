@@ -130,6 +130,7 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Client encoding (`scripts/lib.ts`) | Real, cross-checked | Instruction bytes and account lists match the Rust client exactly |
 | Tier thresholds | Simulated | Monte Carlo only, see [`docs/calibration.txt`](docs/calibration.txt). Not real-market evidence |
 | Resolve and score on devnet | Not yet exercised | Code and simulator tests exist. Waiting for the first market to finalize |
+| Automatic resolving (`.github/workflows/resolver.yml`) | Written, not yet run | Scheduled job that records results and scores predictions every 15 minutes |
 | Web app, guest wallets, leaderboard, share card | Not built | Designed only |
 | Real-money trading step | Not built | Not part of the current scope |
 
@@ -143,6 +144,8 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 - Only the oracle can record a result, only once, and only as yes or no.
 - A prediction is scored exactly once, against its own market's result, into its own passport.
 - Only the admin can change the oracle key or the tier rules.
+- Each market's ticker is registered on-chain, and the program checks it against the market hash,
+  so a prediction's market can always be looked up and a wrong mapping cannot be stored.
 
 **Attacks covered by tests** (`crates/passport-tests`, 22 tests against the compiled program)
 
@@ -177,8 +180,6 @@ These are designed in and stated openly.
   tier at 10 calls is an early signal, not proof.
 - **Thin markets.** The volume floor reduces weak price benchmarks but does not remove them. The
   unit of Kalshi's volume field has not been confirmed.
-- **Off-chain market mapping.** The program stores a hash of the market ticker. The link from hash
-  to ticker lives in `data/commits.jsonl`, so the resolver depends on that log.
 - **Voided or scalar markets** are never resolved or scored.
 
 ## Run it yourself
@@ -236,7 +237,6 @@ Submissions close 8 December 2026, 22:00 Lagos time.
 | P0 | Pitch video and technical walkthrough |
 | P1 | Leaderboard with a minimum-calls rule and an "early results" label |
 | P1 | Share card for a passport |
-| P1 | Market ticker recorded with each prediction, so the resolver does not depend on a local log |
 | P2 | `getTier(wallet)` helper for other apps |
 
 ## Open-source components

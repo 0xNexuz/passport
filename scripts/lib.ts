@@ -12,6 +12,11 @@ export const configPda = () => pda(Buffer.from("config"));
 export const marketPda = (hash: Uint8Array) => pda(Buffer.from("market"), hash);
 export const predictionPda = (user: PublicKey, hash: Uint8Array) => pda(Buffer.from("pred"), user.toBuffer(), hash);
 export const passportPda = (user: PublicKey) => pda(Buffer.from("passport"), user.toBuffer());
+export const tickerPda = (hash: Uint8Array) => pda(Buffer.from("ticker"), hash);
+
+/** First 8 bytes of every account of a given type, used to find accounts with getProgramAccounts. */
+export const accountDisc = (name: "MarketInfo" | "Prediction" | "Passport" | "MarketResult") =>
+  createHash("sha256").update(`account:${name}`).digest().subarray(0, 8);
 
 const meta = (pubkey: PublicKey, isSigner: boolean, isWritable: boolean) => ({ pubkey, isSigner, isWritable });
 
@@ -40,6 +45,32 @@ export function commitIx(user: PublicKey, oracle: PublicKey, hash: Uint8Array, p
     ],
     data: Buffer.concat([disc("commit_prediction"), Buffer.from(hash), tail]),
   });
+}
+
+/** Records hash -> ticker on-chain. The program verifies the hash, so it is safe for anyone to send. */
+export function registerIx(payer: PublicKey, hash: Uint8Array, ticker: string) {
+  checkHash(hash);
+  const t = Buffer.from(ticker, "utf8");
+  if (t.length === 0 || t.length > 64) throw new Error("ticker must be 1 to 64 bytes");
+  const len = Buffer.alloc(4);
+  len.writeUInt32LE(t.length, 0);
+  return new TransactionInstruction({
+    programId: PROGRAM_ID,
+    keys: [
+      meta(payer, true, true),
+      meta(tickerPda(hash), false, true),
+      meta(SystemProgram.programId, false, false),
+    ],
+    data: Buffer.concat([disc("register_market"), Buffer.from(hash), len, t]),
+  });
+}
+
+/** 8 disc | market_hash 32 | ticker (u32 length + bytes) | bump u8 */
+export function decodeMarketInfo(data: Buffer) {
+  if (data.length < 8 + 32 + 4) throw new Error("market info account too short");
+  const len = data.readUInt32LE(40);
+  if (len > 64 || data.length < 44 + len) throw new Error("market info ticker length is invalid");
+  return { hash: Buffer.from(data.subarray(8, 40)), ticker: data.subarray(44, 44 + len).toString("utf8") };
 }
 
 export function resolveIx(oracle: PublicKey, hash: Uint8Array, outcome: 1 | 2) {
@@ -103,6 +134,7 @@ export function decodePrediction(data: Buffer) {
   if (data.length < 8 + 32 + 32 + 2 + 2 + 8 + 8 + 1 + 1) throw new Error("prediction account too short");
   return {
     user: new PublicKey(data.subarray(8, 40)).toBase58(),
+    hash: Buffer.from(data.subarray(40, 72)),
     probBps: data.readUInt16LE(72),
     marketPriceBps: data.readUInt16LE(74),
     committedAt: Number(data.readBigInt64LE(76)),
