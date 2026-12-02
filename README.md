@@ -2,6 +2,8 @@
 
 # Forecaster Passport
 
+[![CI](https://github.com/0xNexuz/passport/actions/workflows/ci.yml/badge.svg)](https://github.com/0xNexuz/passport/actions/workflows/ci.yml)
+
 **Prove you can call it before you bet a cent.**
 
 Predict real prediction markets for free. Every call is written to Solana next to the market's
