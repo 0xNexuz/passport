@@ -5,8 +5,7 @@
 //! the market was open. After the market resolves, the oracle records the outcome and
 //! anyone can score the prediction. Scoring maths lives in `passport-math`.
 //!
-//! STATUS: host `cargo check` only. Not built for SBF, not deployed, not tested on a
-//! validator. See README for what is and is not verified.
+//! See README for what is and is not verified.
 
 use anchor_lang::prelude::*;
 use passport_math as pm;
@@ -42,6 +41,29 @@ pub mod passport {
         c.tier2_bps = tier2_bps;
         c.tier3_bps = tier3_bps;
         c.bump = ctx.bumps.config;
+        Ok(())
+    }
+
+    /// Admin replaces the oracle key and tier rules (for example after a key leak).
+    /// New tier rules apply from each passport's next scored prediction; stored tiers are
+    /// not recomputed retroactively.
+    pub fn update_config(
+        ctx: Context<UpdateConfig>,
+        oracle: Pubkey,
+        min_scored: u32,
+        tier1_bps: i32,
+        tier2_bps: i32,
+        tier3_bps: i32,
+    ) -> Result<()> {
+        let th = pm::TierThresholds { min_scored, tier1_bps, tier2_bps, tier3_bps };
+        require!(th.is_valid(), PassportError::InvalidThresholds);
+        let c = &mut ctx.accounts.config;
+        c.oracle = oracle;
+        c.min_scored = min_scored;
+        c.tier1_bps = tier1_bps;
+        c.tier2_bps = tier2_bps;
+        c.tier3_bps = tier3_bps;
+        emit!(ConfigUpdated { oracle, min_scored, tier1_bps, tier2_bps, tier3_bps });
         Ok(())
     }
 
@@ -212,6 +234,14 @@ pub struct InitializeConfig<'info> {
 }
 
 #[derive(Accounts)]
+pub struct UpdateConfig<'info> {
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Account<'info, Config>,
+    #[account(address = config.admin @ PassportError::NotAdmin)]
+    pub admin: Signer<'info>,
+}
+
+#[derive(Accounts)]
 #[instruction(market_hash: [u8; 32])]
 pub struct CommitPrediction<'info> {
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
@@ -287,6 +317,15 @@ pub struct ScorePrediction<'info> {
 // ---------------------------------------------------------------- events
 
 #[event]
+pub struct ConfigUpdated {
+    pub oracle: Pubkey,
+    pub min_scored: u32,
+    pub tier1_bps: i32,
+    pub tier2_bps: i32,
+    pub tier3_bps: i32,
+}
+
+#[event]
 pub struct PredictionCommitted {
     pub user: Pubkey,
     pub market_hash: [u8; 32],
@@ -329,4 +368,6 @@ pub enum PassportError {
     NotOracle,
     #[msg("Arithmetic overflow")]
     MathOverflow,
+    #[msg("Only the admin may do this")]
+    NotAdmin,
 }

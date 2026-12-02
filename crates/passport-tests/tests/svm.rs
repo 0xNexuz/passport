@@ -25,6 +25,7 @@ const E_ALREADY_RESOLVED: u32 = 6003;
 const E_INVALID_OUTCOME: u32 = 6004;
 const E_ALREADY_SCORED: u32 = 6005;
 const E_NOT_ORACLE: u32 = 6006;
+const E_NOT_ADMIN: u32 = 6008;
 // Anchor framework errors.
 const E_CONSTRAINT_SEEDS: u32 = 2006;
 const E_ACCOUNT_NOT_INITIALIZED: u32 = 3012;
@@ -102,6 +103,21 @@ fn init_config_ix(admin: &Pubkey, oracle: Pubkey, min: u32, t1: i32, t2: i32, t3
         }
         .to_account_metas(None),
         data: passport::instruction::InitializeConfig {
+            oracle,
+            min_scored: min,
+            tier1_bps: t1,
+            tier2_bps: t2,
+            tier3_bps: t3,
+        }
+        .data(),
+    }
+}
+
+fn update_config_ix(admin: &Pubkey, oracle: Pubkey, min: u32, t1: i32, t2: i32, t3: i32) -> Instruction {
+    Instruction {
+        program_id: passport::ID,
+        accounts: passport::accounts::UpdateConfig { config: config_pda(), admin: *admin }.to_account_metas(None),
+        data: passport::instruction::UpdateConfig {
             oracle,
             min_scored: min,
             tier1_bps: t1,
@@ -304,6 +320,73 @@ fn config_rejects_invalid_thresholds() {
         let ix = init_config_ix(&admin.pubkey(), admin.pubkey(), min, t1, t2, t3);
         assert_custom(send(&mut svm, ix, &admin, &[&admin]), E_INVALID_THRESHOLDS);
     }
+}
+
+#[test]
+fn only_the_admin_can_update_config() {
+    let mut env = Env::new();
+    let attacker = env.user();
+    let ix = update_config_ix(&attacker.pubkey(), attacker.pubkey(), 1, 1, 2, 3);
+    assert_custom(send(&mut env.svm, ix, &attacker, &[&attacker]), E_NOT_ADMIN);
+    // The oracle is not the admin either.
+    let oracle = env.oracle.insecure_clone();
+    let ix = update_config_ix(&oracle.pubkey(), oracle.pubkey(), 1, 1, 2, 3);
+    assert_custom(send(&mut env.svm, ix, &oracle, &[&oracle]), E_NOT_ADMIN);
+    // The real admin with invalid thresholds is rejected too.
+    let admin = env.admin.insecure_clone();
+    let ix = update_config_ix(&admin.pubkey(), oracle.pubkey(), 30, 0, 800, 1_500);
+    assert_custom(send(&mut env.svm, ix, &admin, &[&admin]), E_INVALID_THRESHOLDS);
+}
+
+#[test]
+fn admin_can_rotate_the_oracle_and_the_old_key_stops_working() {
+    let mut env = Env::new();
+    let user = env.user();
+    let new_oracle = env.user();
+    let admin = env.admin.insecure_clone();
+    let old_oracle = env.oracle.insecure_clone();
+    let ix = update_config_ix(&admin.pubkey(), new_oracle.pubkey(), 30, 300, 800, 1_500);
+    send(&mut env.svm, ix, &admin, &[&admin]).expect("update_config");
+
+    // Old oracle is now rejected for both commit and resolve.
+    assert_custom(env.commit(&user, hash(1), 7_000, 5_000), E_NOT_ORACLE);
+    assert_custom(env.resolve(hash(1), YES), E_NOT_ORACLE);
+    assert_eq!(old_oracle.pubkey(), env.oracle.pubkey());
+
+    // New oracle works.
+    env.oracle = new_oracle;
+    env.commit(&user, hash(1), 7_000, 5_000).expect("commit with new oracle");
+    env.resolve(hash(1), YES).expect("resolve with new oracle");
+}
+
+#[test]
+fn updated_tier_rules_apply_from_the_next_score() {
+    let mut env = Env::new(); // min_scored 30
+    let user = env.user();
+    let admin = env.admin.insecure_clone();
+    env.commit(&user, hash(1), 9_000, 5_000).expect("commit 1");
+    env.commit(&user, hash(2), 9_000, 5_000).expect("commit 2");
+    env.resolve(hash(1), YES).expect("resolve 1");
+    env.resolve(hash(2), YES).expect("resolve 2");
+    env.score(&user.pubkey(), hash(1), &user).expect("score 1");
+    assert_eq!(env.passport(&user.pubkey()).tier, 0);
+
+    let ix = update_config_ix(&admin.pubkey(), env.oracle.pubkey(), 2, 300, 800, 1_500);
+    send(&mut env.svm, ix, &admin, &[&admin]).expect("update_config");
+    assert_eq!(env.passport(&user.pubkey()).tier, 0, "not recomputed retroactively");
+    env.score(&user.pubkey(), hash(2), &user).expect("score 2");
+    assert_eq!(env.passport(&user.pubkey()).tier, 3);
+}
+
+/// Prints the exact instruction bytes so scripts/init-config.mjs can be checked against them.
+#[test]
+fn print_initialize_config_bytes() {
+    let ix = init_config_ix(&Pubkey::new_from_array([7; 32]), Pubkey::new_from_array([9; 32]), 10, 300, 800, 1_500);
+    let hex: String = ix.data.iter().map(|b| format!("{b:02x}")).collect();
+    println!("INITDATA {hex}");
+    println!("CONFIGPDA {}", config_pda());
+    assert_eq!(ix.accounts.len(), 3);
+    assert_eq!(ix.accounts[0].pubkey, config_pda());
 }
 
 // ------------------------------------------------------------------ commit attacks

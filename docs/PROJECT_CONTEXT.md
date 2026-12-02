@@ -68,6 +68,9 @@ Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 - Dec 1: real sample had volume_fp 7.78 and a 0.01-size bid: thin quotes are weak benchmarks. Added `minVolumeFp` filter (default 0 = off) pending real volume distribution; unit of `_fp` fields UNVERIFIED
 - Dec 1: program ID is C9U6SQGK8AkDGPZv3miYz7GZj7Pi795hiBrbWSztXZ8W (from owner's `anchor keys sync`; keypair lives only on his machine in target/deploy, gitignored)
 - Dec 1: default minVolumeFp set to 1000 from owner's sample (169 tight-spread markets: 166 >=10, 163 >=100, 137 >=1000, 60 >=10000); unit of volume_fp still UNVERIFIED
+- Dec 2: added admin-only `update_config` (oracle rotation + tier rules; not retroactive) with 3 new LiteSVM tests (21 total; the 3 new ones + byte check compile but are NOT yet run against the new build). Error `NotAdmin` = 6008
+- Dec 2: `scripts/init-config.mjs` hand-encodes initialize_config; its bytes and config PDA match the Rust client output exactly (checked in sandbox). Devnet demo thresholds proposed: min_scored 10 (labelled demo; production default stays 30)
+- Dec 2: owner's devnet wallet BRQNysPJ4W1QaerVcqwmUeVUFWexAd9wK8jAd6Xxtbc9 has 6.36 SOL; deploy awaiting owner running the commands
 - Dec 1: combo (multivariate) markets excluded at the API (`mve_filter=exclude`) and in the adapter
 - Dec 1: Kalshi responses over ~300KB get cut off on owner's connection; fetch pages of 50 over HTTP/1.1 with retries
 - Dec 1: price benchmark is the mid of a two-sided quote; zero-bid, crossed or spread > 10% markets are excluded; last-trade price is never used
