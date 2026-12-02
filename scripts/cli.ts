@@ -8,7 +8,6 @@
 // The oracle key (default ~/passport-oracle.json) co-signs commits and pays fees. Keys are read
 // from disk and never printed. Every commit is appended to data/commits.jsonl (public data only).
 import { execFileSync } from "node:child_process";
-import { setDefaultResultOrder } from "node:dns";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -22,9 +21,6 @@ import {
   commitIx, decodeMarketResult, decodePassport, decodePrediction, marketPda, passportPda,
   predictionPda, resolveIx, scoreIx,
 } from "./lib";
-
-// Prefer IPv4: some networks advertise IPv6 addresses they cannot actually route.
-setDefaultResultOrder("ipv4first");
 
 const KALSHI = process.env.KALSHI_BASE ?? "https://external-api.kalshi.com/trade-api/v2";
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
@@ -75,6 +71,21 @@ async function getJson(url: string): Promise<any> {
     throw new Error(`could not fetch ${url}\n  node fetch: ${fetchErr}\n  curl: ${curlErr}`);
   }
 }
+
+/** fetch with retries for the Solana RPC. Re-sending a signed transaction is safe: same signature. */
+const retryFetch: typeof fetch = async (input, init) => {
+  let last: unknown;
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    try {
+      return await fetch(input, init);
+    } catch (e) {
+      last = e;
+      await new Promise((r) => setTimeout(r, 1000 * attempt));
+    }
+  }
+  throw new Error(`Solana RPC unreachable after 5 tries: ${describe(last)}`);
+};
+const connect = () => new Connection(RPC, { commitment: "confirmed", fetch: retryFetch });
 
 async function fetchMarket(ticker: string): Promise<{ raw: any; market: Market }> {
   const j = await getJson(`${KALSHI}/markets/${encodeURIComponent(ticker)}`);
@@ -141,7 +152,7 @@ async function commit() {
   const user = userKey();
   const oracle = oracleKey();
   const hash = marketHash(market);
-  const conn = new Connection(RPC, "confirmed");
+  const conn = connect();
 
   console.log(`market:  ${market.id}\n         ${raw.title ?? ""}${raw.yes_sub_title ? `  [YES = ${raw.yes_sub_title}]` : ""}`);
   console.log(`price:   market says YES ${(market.yesPriceBps! / 100).toFixed(1)}%  (snapshot now, attested by oracle)`);
@@ -156,14 +167,27 @@ async function commit() {
   const ix = commitIx(user.publicKey, oracle.publicKey, hash, probBps, market.yesPriceBps!);
   const tx = new Transaction().add(ix);
   tx.feePayer = oracle.publicKey;
-  const signature = await sendAndConfirmTransaction(conn, tx, [oracle, user]);
+  let signature: string | null = null;
+  try {
+    signature = await sendAndConfirmTransaction(conn, tx, [oracle, user]);
+  } catch (e) {
+    // The network may have dropped after the transaction landed. Check before giving up.
+    const landed = await conn.getAccountInfo(predictionPda(user.publicKey, hash)).catch(() => null);
+    if (!landed) throw e;
+    console.log("connection dropped while confirming, but the prediction IS on-chain");
+  }
   const record = {
     ticker: market.id, hash: marketHashHex(market), user: user.publicKey.toBase58(), probBps,
     marketPriceBps: market.yesPriceBps, spreadBps: market.spreadBps, volumeFp: market.volumeFp,
     endsAt: fmtTime(market.endsAtMs), committedAt: new Date().toISOString(), cluster: RPC, signature,
   };
   appendFileSync(LOG, JSON.stringify(record) + "\n");
-  console.log(`\ncommitted. signature: ${signature}\nhttps://explorer.solana.com/tx/${signature}?cluster=devnet`);
+  console.log(`\ncommitted. signature: ${signature ?? "(not captured)"}`);
+  console.log(
+    signature
+      ? `https://explorer.solana.com/tx/${signature}?cluster=devnet`
+      : `https://explorer.solana.com/address/${predictionPda(user.publicKey, hash).toBase58()}?cluster=devnet`,
+  );
 }
 
 function readLog(): any[] {
@@ -172,7 +196,7 @@ function readLog(): any[] {
 }
 
 async function resolve() {
-  const conn = new Connection(RPC, "confirmed");
+  const conn = connect();
   const oracle = oracleKey();
   const records = readLog();
   const tickers = [...new Set(records.map((r) => r.ticker as string))];
@@ -210,7 +234,7 @@ async function resolve() {
 async function show() {
   const address = arg("address");
   const user = address ? new PublicKey(address) : userKey().publicKey;
-  const conn = new Connection(RPC, "confirmed");
+  const conn = connect();
   const info = await conn.getAccountInfo(passportPda(user));
   if (!info) return console.log(`no passport yet for ${user.toBase58()}`);
   const p = decodePassport(info.data);
