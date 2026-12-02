@@ -1,6 +1,6 @@
 // Operator CLI for Forecaster Passport (devnet).
 //
-//   npx tsx cli.ts list [--limit 15] [--hours 72]
+//   npx tsx cli.ts list [--limit 15] [--hours 72] [--pages 12]
 //   npx tsx cli.ts commit --ticker <KALSHI_TICKER> --prob <1-99> [--user <keypair.json>] [--dry-run]
 //   npx tsx cli.ts resolve [--dry-run]
 //   npx tsx cli.ts show [--user <keypair.json> | --address <PUBKEY>]
@@ -95,7 +95,9 @@ async function list() {
   const found: { raw: any; market: Market }[] = [];
   let cursor = "";
   let scanned = 0;
-  for (let page = 0; page < 12; page++) {
+  const pages = Number(arg("pages", "12"));
+  const rejected: Record<string, number> = {};
+  for (let page = 0; page < pages; page++) {
     // Small pages: large responses get cut off on slow connections.
     const j = await getJson(
       `${KALSHI}/markets?status=open&mve_filter=exclude&min_close_ts=${now}&max_close_ts=${now + hours * 3600}&limit=50&cursor=${cursor}`,
@@ -103,13 +105,19 @@ async function list() {
     for (const raw of j.markets ?? []) {
       scanned++;
       const market = normalizeKalshiMarket(raw);
-      if (market && isPredictable(market, { ...window(), maxCloseInMs: hours * 3_600_000 }).ok) found.push({ raw, market });
+      const check = market
+        ? isPredictable(market, { ...window(), maxCloseInMs: hours * 3_600_000 })
+        : ({ ok: false, reason: "unreadable" } as const);
+      if (market && check.ok) found.push({ raw, market });
+      else if (!check.ok) rejected[check.reason] = (rejected[check.reason] ?? 0) + 1;
     }
     cursor = j.cursor ?? "";
     if (!cursor) break;
   }
   found.sort((a, b) => (b.market.volumeFp ?? 0) - (a.market.volumeFp ?? 0));
-  console.log(`scanned ${scanned} open markets; ${found.length} predictable; showing top ${Math.min(limit, found.length)} by volume\n`);
+  console.log(`scanned ${scanned} open markets; ${found.length} predictable; showing top ${Math.min(limit, found.length)} by volume`);
+  const why = Object.entries(rejected).sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r} ${n}`).join(", ");
+  console.log(`rejected: ${why || "none"}${cursor ? "   (more markets exist: raise --pages)" : ""}\n`);
   for (const { raw, market } of found.slice(0, limit)) {
     console.log(`${market.id}`);
     console.log(`  ${raw.title ?? ""}${raw.yes_sub_title ? `  [YES = ${raw.yes_sub_title}]` : ""}`);
