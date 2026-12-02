@@ -1,57 +1,251 @@
+<p align="center"><img src="app-assets/favicon.svg" width="72" alt="Forecaster Passport logo"></p>
+
 # Forecaster Passport
 
-Predict real markets with $0, build a public track record that can't be edited, and unlock
-real stakes only after you've shown skill against the market itself.
+**Prove you can call it before you bet a cent.**
 
-Built for the Solana Perps & Prediction Markets hackathon. Work started Dec 1 2026 in this repo.
+Predict real prediction markets for free. Every call is written to Solana next to the market's
+own price at that moment, and it can never be edited. When the market resolves, you are scored
+against that price. Your passport shows whether you beat the market.
 
-## The idea
+Built for the [Solana Perps & Prediction Markets hackathon](https://hackathons.solana.com).
+All work in this repository started on 1 December 2026.
 
-1. Pick a real prediction market (DFlow / Kalshi) and commit your probability. Free, no stake.
-2. The server snapshots the market price and co-signs, so the price you're judged against is attested.
-3. Your prediction is written on-chain and can't be changed.
-4. When the market resolves, anyone can score it. Skill = how much better your Brier score is
-   than the market price at commit time. Copying the market scores exactly zero.
-5. Your Passport (tier + skill) gates how much real money the app lets you trade.
+> **Status on 2 December 2026:** the Solana program is live on devnet and five real predictions
+> are on-chain. No market has resolved yet, so nothing has been scored on-chain. The web app is
+> designed but not built. See [What is real today](#what-is-real-today).
 
-## Status (honest)
+## Contents
 
-| Piece | Status |
+- [The problem](#the-problem)
+- [How it works](#how-it-works)
+- [How scoring works](#how-scoring-works)
+- [Live on devnet](#live-on-devnet)
+- [What is real today](#what-is-real-today)
+- [Security model](#security-model)
+- [Known limits](#known-limits)
+- [Run it yourself](#run-it-yourself)
+- [Repository map](#repository-map)
+- [Roadmap to submission](#roadmap-to-submission)
+- [Open-source components](#open-source-components)
+
+## The problem
+
+Prediction markets ask newcomers to risk money before they know whether they are any good.
+Most people are not better than the market, and they find out by losing.
+
+There is also no portable way to show skill. A screenshot of one lucky win proves nothing, and
+"number of correct calls" is easy to game by only picking near-certain events.
+
+Forecaster Passport gives people a free, honest answer to one question: **are my calls better
+than the market's price?**
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    participant U as Forecaster
+    participant O as Oracle (server key)
+    participant K as Kalshi (market data)
+    participant P as Passport program (Solana)
+
+    U->>O: "I say 9% on this market"
+    O->>K: read live price
+    K-->>O: market says 12.5%
+    O->>P: commit_prediction, signed by forecaster and oracle
+    Note over P: call + market price stored together, permanently
+    K-->>O: market finalized: NO
+    O->>P: resolve_market (once, oracle only)
+    U->>P: score_prediction (anyone can call)
+    Note over P: passport updated: skill vs market, tier
+```
+
+1. **Call it.** Pick a real market and set your probability. It costs nothing.
+2. **It gets stamped.** The oracle reads the market's live price and co-signs the transaction, so
+   the price you are judged against is attested. The oracle also pays the network fee.
+3. **It resolves.** When the market is final, the oracle records the outcome on-chain, once.
+4. **You are scored.** Anyone can trigger scoring. Your passport accumulates your record.
+
+## How scoring works
+
+Each call is scored with the Brier score, the squared distance between a probability and what
+happened (1 for yes, 0 for no). Lower is better. The program stores two running totals: yours
+and the market's.
+
+```
+skill = 1 - (your total error / the market's total error)
+```
+
+| Skill | Meaning |
 |---|---|
-| Scoring maths (`crates/passport-math`) | REAL — LOCAL: 14 unit tests pass (`cargo test -p passport-math`) |
-| Tier thresholds | SIMULATED: Monte Carlo only, see `docs/calibration.txt`. Not real-market evidence |
-| Anchor program (`programs/passport`) | REAL — DEVNET: deployed at `C9U6SQGK8AkDGPZv3miYz7GZj7Pi795hiBrbWSztXZ8W`; 22 simulator tests pass (happy path and attack cases). Devnet uses demo thresholds (10 resolved predictions) |
-| Market data (`packages/markets`, Kalshi public API) | REAL — LOCAL: 38 tests, some on real captured samples; no live fetch code yet |
-| App, oracle/relayer, share card | NOT IMPLEMENTED |
-| Resolved-market evidence | NOT IMPLEMENTED (needs predictions on markets that close and resolve) |
-| Real mainnet trade | NOT IMPLEMENTED; tier gate is app-level advisory in v1 |
+| Above 0 | Your calls were better than the market's prices |
+| Exactly 0 | The same as the market. Copying the market always lands here |
+| Below 0 | The market beat you |
 
-## Known limits (designed in, disclosed)
+**Worked example.** The market says 50% and you say 70%. The event happens.
 
-- The oracle key is trusted for price, market-open attestation and outcome. Multisig is future work.
-- Not sybil-resistant: one person can make many wallets.
-- Luck at small n: simulation shows some no-skill forecasters reach a tier by chance. Tier 1 means
-  "early signal", not proof. Default minimum is 30 resolved predictions.
-- Tier cap on real trades is enforced in the app only, not by the program, in v1.
-- Voided markets are never resolved or scored.
-- Markets priced under 5% or over 95% are excluded; predictions outside 1–99% are rejected.
-- Whoever calls `initialize_config` first becomes admin: call it right after deploy.
+- Your error: (0.7 - 1)² = 0.09
+- Market error: (0.5 - 1)² = 0.25
+- Skill on this call: 1 - 0.09 / 0.25 = **+64%**
 
-## Run what exists
+Two rules stop easy gaming:
+
+- Markets priced below 5% or above 95% cannot be predicted, so nobody farms near-certain events.
+- Calls must be between 1% and 99%.
+
+**Tiers** need a minimum number of resolved calls and a minimum skill. Production defaults are 30
+resolved calls and +3% / +8% / +15% skill. Devnet currently runs **demo rules with a minimum of
+10**, so a tier can be shown during the hackathon. At 10 calls, luck plays a large part.
+
+## Live on devnet
+
+| Item | Address |
+|---|---|
+| Program | [`C9U6SQGK8AkDGPZv3miYz7GZj7Pi795hiBrbWSztXZ8W`](https://explorer.solana.com/address/C9U6SQGK8AkDGPZv3miYz7GZj7Pi795hiBrbWSztXZ8W?cluster=devnet) |
+| Config account | [`FCbgTDpzzTUG7dPE6LvqWqYSiwgs8hvdTuxGu6Ehszw2`](https://explorer.solana.com/address/FCbgTDpzzTUG7dPE6LvqWqYSiwgs8hvdTuxGu6Ehszw2?cluster=devnet) |
+| Oracle | `6nxLujFCQDDAzUABa6MiXzJwdtQiiLe2UdmzK31sDaau` |
+| Admin and upgrade authority | `BRQNysPJ4W1QaerVcqwmUeVUFWexAd9wK8jAd6Xxtbc9` |
+
+**First predictions (2 December 2026).** Real Kalshi markets, real prices at the time of each
+call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
+
+| Market | Market price | Call | Transaction |
+|---|---|---|---|
+| St. Louis vs LAFC ends 1-1 | 12.5% | 9% | [2er7aF…nJC4](https://explorer.solana.com/tx/2er7aFGqtk5xZGc4S8mohZ3912sVsuHMcmFprdXRp68MWpDeTovhZbeMcHbgHVW17GzAekEYefyUAqEmLSU9nJC4?cluster=devnet) |
+| Gremio vs Mirassol ends 0-0 | 7.5% | 4% | [3uH41B…4Pe5](https://explorer.solana.com/tx/3uH41BYdhL5bAh4DYZB4yXEZ1Z5LVHvNcHWcvu5ogtAuGgDheGoU99e3VQwwN7jkKpyuJwyeRtbMbr4vVCWt4Pe5?cluster=devnet) |
+| Toluca beats Cruz Azul 2-1 | 9.5% | 6% | [45A279…eGxY](https://explorer.solana.com/tx/45A279GEgxKQQ3MMRCi3tK7hXc6VQaFhY585Ar6t2ZqsK8EV4BJm9bhGRdmLeMBrEVq5tCGVrHoqp4RumbyaeGxY?cluster=devnet) |
+| Walmart card spend for November above 99 | 50.5% | 40% | [4uq2rp…renj](https://explorer.solana.com/tx/4uq2rpmxtrfvMkwwXQL9vnfKbRaga1MAmehniGMRHJAfBe5SiaDioHWifd3gTY3x77bxcEMqZncwTvAW4imSrenj?cluster=devnet) |
+| Fast food card spend index above 96 | 27% | 20% | [2d8LfJ…rwis](https://explorer.solana.com/tx/2d8LfJeJS4PCVrJGD7aZWVnELHnUYEiySN7bJ4ReNsYRTb2aEVwAi2V6MD3yXjEpcwgLGm3fbmho1tvkDHRvrwis?cluster=devnet) |
+
+## What is real today
+
+| Piece | Status | Evidence |
+|---|---|---|
+| Scoring maths (`crates/passport-math`) | Real, tested locally | 14 unit tests, including a check against a floating-point reference |
+| Solana program (`programs/passport`) | Real, on devnet | 22 tests run the compiled program in a local Solana simulator |
+| Market data adapter (`packages/markets`) | Real, tested locally | 38 tests, some on responses captured from the live Kalshi API |
+| Operator CLI (`scripts/cli.ts`) | Real, used on devnet | Listed live markets and committed the five predictions above |
+| Client encoding (`scripts/lib.ts`) | Real, cross-checked | Instruction bytes and account lists match the Rust client exactly |
+| Tier thresholds | Simulated | Monte Carlo only, see [`docs/calibration.txt`](docs/calibration.txt). Not real-market evidence |
+| Resolve and score on devnet | Not yet exercised | Code and simulator tests exist. Waiting for the first market to finalize |
+| Web app, guest wallets, leaderboard, share card | Not built | Designed only |
+| Real-money trading step | Not built | Not part of the current scope |
+
+## Security model
+
+**What the program enforces on-chain**
+
+- A prediction needs two signatures: the forecaster's and the oracle's.
+- One prediction per wallet per market. It cannot be edited or repeated.
+- No prediction can be made on a market that already has a recorded result.
+- Only the oracle can record a result, only once, and only as yes or no.
+- A prediction is scored exactly once, against its own market's result, into its own passport.
+- Only the admin can change the oracle key or the tier rules.
+
+**Attacks covered by tests** (`crates/passport-tests`, 22 tests against the compiled program)
+
+| Attack | Result |
+|---|---|
+| A fake oracle, or the user acting as their own oracle | Rejected |
+| Committing on someone's behalf without their signature | Rejected |
+| Changing or repeating a prediction | Rejected |
+| Predicting an already-resolved market, including by swapping in another market's empty result account | Rejected |
+| A non-oracle recording a result, or flipping a recorded result | Rejected |
+| Scoring before resolution, or scoring twice | Rejected |
+| Scoring against another market's result, or crediting someone else's passport | Rejected |
+| Initializing the config twice, or with invalid tier rules | Rejected |
+| A non-admin, including the oracle, updating the config | Rejected |
+
+**What the market adapter refuses.** It fails closed: a market with a missing or odd field is
+excluded, never guessed. A market can be predicted only if it is open, ends between 1 and 72
+hours from now, has not started, has a two-sided quote priced 5% to 95% with a spread of 10% or
+less, and has traded volume of at least 1,000. Results are recorded only once Kalshi marks the
+market `finalized`.
+
+## Known limits
+
+These are designed in and stated openly.
+
+- **The oracle is trusted.** One server key attests the price, that the market was open, and the
+  outcome. A wrong recorded outcome cannot be corrected. A multisig or a dispute window is future
+  work.
+- **Not sybil-resistant.** One person can open several passports and show only the best one.
+- **Calls are public.** Anyone can copy a forecaster's call before the market closes.
+- **Luck at small samples.** In simulation, some no-skill forecasters reach a tier by chance. A
+  tier at 10 calls is an early signal, not proof.
+- **Thin markets.** The volume floor reduces weak price benchmarks but does not remove them. The
+  unit of Kalshi's volume field has not been confirmed.
+- **Off-chain market mapping.** The program stores a hash of the market ticker. The link from hash
+  to ticker lives in `data/commits.jsonl`, so the resolver depends on that log.
+- **Voided or scalar markets** are never resolved or scored.
+
+## Run it yourself
+
+Requirements: Rust, Solana CLI 3.1, Anchor CLI 1.1.2, Node 22 or newer, pnpm, curl.
 
 ```bash
-cargo test -p passport-math                                   # scoring tests
-cargo run --release -q -p passport-math --example calibrate   # tier simulation
-anchor build && cargo test -p passport-tests                   # 18 program tests in LiteSVM (needs the built .so)
-(cd packages/markets && pnpm install && pnpm test)             # market adapter tests
-bash scripts/spike-dflow.sh                                   # read-only DFlow go/no-go check
+# Scoring maths
+cargo test -p passport-math
+
+# Program tests (build first: they load the compiled program)
+anchor build && cargo test -p passport-tests
+
+# Market adapter
+cd packages/markets && pnpm install && pnpm test && cd ../..
+
+# Tier threshold simulation
+cargo run --release -q -p passport-math --example calibrate
 ```
+
+Read live state from devnet. No keys are needed for these two:
+
+```bash
+cd scripts && npm ci
+npx tsx cli.ts list --limit 10                      # predictable markets right now
+npx tsx cli.ts show --address BRQNysPJ4W1QaerVcqwmUeVUFWexAd9wK8jAd6Xxtbc9
+```
+
+`commit` and `resolve` need the oracle key, which is not in this repository.
+
+## Repository map
+
+```
+programs/passport/      Solana program (Anchor): commit, resolve, score, config
+crates/passport-math/   Pure scoring maths shared by the program and tests
+crates/passport-tests/  Program tests in a local Solana simulator (LiteSVM)
+packages/markets/       Kalshi adapter: normalize, filter, map outcomes, hash tickers
+scripts/                Operator CLI, hand-encoded client, config init script
+data/commits.jsonl      Public log of every prediction committed so far
+docs/                   Project context, decision log, calibration output
+app-assets/             Logo and favicon
+```
+
+## Roadmap to submission
+
+Submissions close 8 December 2026, 22:00 Lagos time.
+
+| Priority | Item |
+|---|---|
+| P0 | First market resolved and scored on devnet, with transaction links here |
+| P0 | Web app: markets, predict, passport |
+| P0 | Server routes for the oracle, with rate limits and server-built transactions only |
+| P0 | Guest passport for people without a wallet, plus wallet connect |
+| P0 | Real testers, and at least one passport with 10 resolved calls |
+| P0 | Pitch video and technical walkthrough |
+| P1 | Leaderboard with a minimum-calls rule and an "early results" label |
+| P1 | Share card for a passport |
+| P1 | Market ticker recorded with each prediction, so the resolver does not depend on a local log |
+| P2 | `getTier(wallet)` helper for other apps |
 
 ## Open-source components
 
-Anchor (`anchor-lang`) and its Solana crates. DFlow APIs for market data. Everything else is
-original work written during the hackathon.
+- [Anchor](https://github.com/solana-foundation/anchor) and the Solana crates it depends on
+- [LiteSVM](https://github.com/LiteSVM/litesvm) for program tests
+- [`@solana/web3.js`](https://github.com/solana-foundation/solana-web3.js), TypeScript, tsx, Vitest
+- Market data from Kalshi's public API
+
+Everything else in this repository is original work written during the hackathon.
 
 ## License
 
-MIT
+[MIT](LICENSE)

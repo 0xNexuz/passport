@@ -49,7 +49,7 @@ Durable state for recovery. Update after material progress. Never store secrets.
 | Calibration | SIMULATED | docs/calibration.txt; default min_scored raised 20→30 |
 | anchor build / validator tests | NOT RUN | no anchor/solana in sandbox |
 | DFlow live calls | NOT RUN | sandbox proxy blocks DFlow |
-| `pnpm test` in packages/markets | 26 passed | fixtures from docs; tsc typecheck clean |
+| `pnpm test` in packages/markets | 38 passed (re-run Dec 2) | documented-schema fixtures plus owner's real samples; tsc typecheck clean |
 | Reachability from owner's WSL (Dec 1) | Kalshi 200 (both hosts), Polymarket 200, DFlow prod host 403 (needs key), Jupiter base 404 | DFlow dev host `dev-prediction-markets-api.dflow.net` does not resolve from his network (DNS) |
 | Kalshi live response shape | VERIFIED for one open market; PARTIAL for settled (4 fields) | owner's samples saved in packages/markets/src/fixtures; adapter now at 38 passing tests |
 | `cargo test -p passport-tests` (18 LiteSVM tests: happy path + attacks) | 18 passed | run by owner on his machine at commit 63bd515 after `anchor build` (output pasted Dec 2); not runnable in sandbox |
@@ -75,6 +75,10 @@ Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 - Dec 2: `scripts/lib.ts` (hand-encoded client; commit/resolve/score bytes and account lists match the Rust client exactly) and `scripts/cli.ts` (list/commit/resolve/show; typechecks; network paths NOT yet run). Commits are logged to data/commits.jsonl
 - Dec 2 11:08 Lagos: FIRST REAL PREDICTION committed on devnet by owner via CLI (owner-reported): KXMLSSCORE-26DEC02STLLAFC-STL1LAFC1, owner 9.0% vs market 12.5%, tx 2er7aFGqtk5xZGc4S8mohZ3912sVsuHMcmFprdXRp68MWpDeTovhZbeMcHbgHVW17GzAekEYefyUAqEmLSU9nJC4. CLI list + commit paths now exercised live; resolve + show not yet. Log lives in data/commits.jsonl on owner's machine until pushed
 - Dec 2: volume floor 1000 rejects ~88% of open markets in the morning (volume accumulates through the day); kept, since 47/1000 still pass
+- Dec 2: hackathon page re-read: sponsor tracks are PREDICT pm-AMM ($1k) and Free RPC; DFlow is not named and no protocol is required. Open question on DFlow closed: Kalshi data + Solana program stands
+- Dec 2: UI direction approved by owner (design canvas, 4 screens + brand board): editorial serif, pixel mascot Blip, passport booklet, leaderboard with guardrails (min resolved calls, 'early results', skill first). Guest-passport decision still open
+- Dec 2: mag-build-standard audit run; findings and roadmap reflected in README. Top gaps: no resolved+scored evidence on devnet yet; web app and oracle server not built; hash-to-ticker mapping lives off-chain
+- Dec 2: added LICENSE (MIT), CI workflow (maths, adapter, CLI types), logo/favicon
 - Dec 1: combo (multivariate) markets excluded at the API (`mve_filter=exclude`) and in the adapter
 - Dec 1: Kalshi responses over ~300KB get cut off on owner's connection; fetch pages of 50 over HTTP/1.1 with retries
 - Dec 1: price benchmark is the mid of a two-sided quote; zero-bid, crossed or spread > 10% markets are excluded; last-trade price is never used
