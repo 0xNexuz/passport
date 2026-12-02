@@ -124,13 +124,13 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Piece | Status | Evidence |
 |---|---|---|
 | Scoring maths (`crates/passport-math`) | Real, tested locally | 14 unit tests, including a check against a floating-point reference |
-| Solana program (`programs/passport`) | Real, on devnet | 22 tests run the compiled program in a local Solana simulator |
+| Solana program (`programs/passport`) | Real, on devnet | 26 tests run the compiled program in a local Solana simulator |
 | Market data adapter (`packages/markets`) | Real, tested locally | 38 tests, some on responses captured from the live Kalshi API |
 | Operator CLI (`scripts/cli.ts`) | Real, used on devnet | Listed live markets and committed the five predictions above |
 | Client encoding (`scripts/lib.ts`) | Real, cross-checked | Instruction bytes and account lists match the Rust client exactly |
 | Tier thresholds | Simulated | Monte Carlo only, see [`docs/calibration.txt`](docs/calibration.txt). Not real-market evidence |
 | Resolve and score on devnet | Not yet exercised | Code and simulator tests exist. Waiting for the first market to finalize |
-| Automatic resolving (`.github/workflows/resolver.yml`) | Written, not yet run | Scheduled job that records results and scores predictions every 15 minutes |
+| Automatic resolving (`.github/workflows/resolver.yml`) | Real, running | Scheduled job every 15 minutes. It reads predictions from devnet and results from Kalshi. No market has been final yet, so it has not recorded a result |
 | Web app, guest wallets, leaderboard, share card | Not built | Designed only |
 | Real-money trading step | Not built | Not part of the current scope |
 
@@ -147,7 +147,7 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 - Each market's ticker is registered on-chain, and the program checks it against the market hash,
   so a prediction's market can always be looked up and a wrong mapping cannot be stored.
 
-**Attacks covered by tests** (`crates/passport-tests`, 22 tests against the compiled program)
+**Attacks covered by tests** (`crates/passport-tests`, 26 tests against the compiled program)
 
 | Attack | Result |
 |---|---|
