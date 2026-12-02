@@ -131,7 +131,7 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Tier thresholds | Simulated | Monte Carlo only, see [`docs/calibration.txt`](docs/calibration.txt). Not real-market evidence |
 | Resolve and score on devnet | Not yet exercised | Code and simulator tests exist. Waiting for the first market to finalize |
 | Automatic resolving (`.github/workflows/resolver.yml`) | Real, running | Scheduled job every 15 minutes. It reads predictions from devnet and results from Kalshi. No market has been final yet, so it has not recorded a result |
-| Web app (`web/`): markets, predict, passport, leaderboard | Live at [fcpst-xreyys-projects.vercel.app](https://fcpst-xreyys-projects.vercel.app) | Live markets and on-chain passports load. Committing a call through the app has not been exercised yet |
+| Web app (`web/`): markets, predict, passport, leaderboard | Live at [fcpst.vercel.app](https://fcpst.vercel.app) | Live markets and on-chain passports load. Committing a call through the app has not been exercised yet |
 | Sign-in with email or wallet (Privy) | Built, not yet exercised | Types check against the SDK. No real sign-in has been tested yet |
 | Share card image | Not built | A share link exists; the image card does not |
 | Real-money trading step | Not built | Not part of the current scope |

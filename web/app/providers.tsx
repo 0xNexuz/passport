@@ -12,7 +12,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <PrivyProvider
       appId={APP_ID}
       config={{
-        appearance: { walletChainType: "solana-only", theme: "light", accentColor: "#17150F" },
+        appearance: {
+          walletChainType: "solana-only",
+          theme: "light",
+          accentColor: "#17150F",
+          // Privy's default list is Ethereum wallets, which a Solana-only app hides. Name the Solana ones.
+          walletList: ["detected_solana_wallets", "phantom", "solflare", "backpack", "jupiter", "wallet_connect_qr_solana"],
+        },
         loginMethods: ["email", "wallet"],
         // People who sign in with email get a wallet made for them. People who bring a wallet keep theirs.
         embeddedWallets: { solana: { createOnLogin: "users-without-wallets" }, showWalletUIs: false },
