@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { Nav } from "@/components/Nav";
 import { Providers } from "./providers";
 import "./globals.css";
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <footer className="foot"><span>LIVE ON SOLANA DEVNET · DEMO TIER RULES</span><span>PRACTICE ONLY · NO REAL MONEY AT STAKE</span></footer>
           </div>
         </Providers>
+        <Analytics />
       </body>
     </html>
   );

@@ -19,6 +19,12 @@ const REASONS: Record<string, string> = {
   "combo-market": "Combination markets are not supported.",
 };
 
+// The wallet service refuses signatures from a device whose clock is wrong, with a confusing message. Say it plainly.
+const expired = (offMin: number) =>
+  Math.abs(offMin) >= 1
+    ? `Your device's clock is about ${Math.abs(offMin)} minute${Math.abs(offMin) === 1 ? "" : "s"} ${offMin > 0 ? "ahead" : "behind"}, so your signature was refused. Turn on "Set time automatically" in your device's date and time settings, then try again. Nothing was stamped.`
+    : "The wallet service timed out before it could sign. Nothing was stamped. Please try again.";
+
 export default function Predict({ params }: { params: Promise<{ ticker: string }> }) {
   const { ticker } = use(params);
   const me = useForecaster();
@@ -51,12 +57,14 @@ export default function Predict({ params }: { params: Promise<{ ticker: string }
     setError(null);
     if (!me.authenticated) { me.login(); return; }
     if (!me.address) { setError("Your wallet is still being prepared. Give it a few seconds and try again."); return; }
+    let offMin = 0;
     try {
       setBusy("Reading the market's price…");
-      const prepared = await api<{ transaction: string; marketPriceBps: number }>("/api/commit", {
+      const prepared = await api<{ transaction: string; marketPriceBps: number; serverTime?: number }>("/api/commit", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ ticker: market!.ticker, prob, user: me.address }),
       });
+      offMin = prepared.serverTime ? Math.round((Date.now() - prepared.serverTime) / 60_000) : 0;
       setBusy("Waiting for your signature…");
       const signed = await me.sign(prepared.transaction);
       setBusy("Stamping it on Solana…");
@@ -65,7 +73,8 @@ export default function Predict({ params }: { params: Promise<{ ticker: string }
       });
       setDone({ signature: sent.signature, marketPriceBps: prepared.marketPriceBps });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+      const msg = e instanceof Error ? e.message : "Something went wrong. Please try again.";
+      setError(/privy-request-expiry|request has expired/i.test(msg) ? expired(offMin) : msg);
     } finally {
       setBusy(null);
     }

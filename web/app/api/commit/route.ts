@@ -43,6 +43,7 @@ export async function POST(req: Request) {
     tx.partialSign(signer);
 
     return Response.json({
+      serverTime: Date.now(), // lets the page spot a wrong device clock before asking for a signature
       transaction: tx.serialize({ requireAllSignatures: false }).toString("base64"),
       marketPriceBps: v.market.yesPriceBps,
       probBps: prob * 100,
