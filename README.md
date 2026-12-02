@@ -133,7 +133,7 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Automatic resolving (`.github/workflows/resolver.yml`) | Real, running | Scheduled job every 15 minutes. It reads predictions from devnet and results from Kalshi. No market has been final yet, so it has not recorded a result |
 | Web app (`web/`): markets, predict, passport, leaderboard | Live at [fcpst.vercel.app](https://fcpst.vercel.app) | Live markets and on-chain passports load. Committing a call through the app has not been exercised yet |
 | Sign-in with email or wallet (Privy) | Built, not yet exercised | Types check against the SDK. No real sign-in has been tested yet |
-| Share card image | Not built | A share link exists; the image card does not |
+| Share card image | Built | `/api/card` draws a passport picture from on-chain numbers; used for link previews, Save image and Share. Checked locally against stand-in data, not yet with a real phone share sheet |
 | Real-money trading step | Not built | Not part of the current scope |
 
 ## Security model
@@ -239,7 +239,7 @@ Submissions close 8 December 2026, 22:00 Lagos time.
 | P0 | Run the full flow through the web app with real testers |
 | P0 | Real testers, and at least one passport with 10 resolved calls |
 | P0 | Pitch video and technical walkthrough |
-| P1 | Share card for a passport |
+| Done | Share card for a passport |
 | P2 | `getTier(wallet)` helper for other apps |
 
 ## Open-source components

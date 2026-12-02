@@ -1,21 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Blip, CREATURES, creatureFor } from "./Blip";
+import { TIERS } from "./creatures";
 import { api, day, pct, short, signedPct } from "./format";
 
 interface Entry { ticker: string | null; question: string; endsAt: number | null; probBps: number; marketPriceBps: number; committedAt: number; outcome: "yes" | "no" | null; scored: boolean }
 interface PassportData { address: string; exists: boolean; nScored: number; skillBps: number; tier: number; minScored: number; entries: Entry[] }
 
-const TIERS = ["Unranked", "Tier 1", "Tier 2", "Tier 3"];
 const INKS = ["#C4291C", "#3D4FC4", "#1F6B3A", "#6B3FA0", "#17150F"];
 const TILTS = [-3, 2, 1.5, -2, 2.5];
 
-export function PassportView({ address, mine }: { address: string; mine: boolean }) {
+export function PassportView({ address, mine, sharedKind = null }: { address: string; mine: boolean; sharedKind?: number | null }) {
   const [data, setData] = useState<PassportData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [kind, setKind] = useState(() => creatureFor(address));
+  const [kind, setKind] = useState(() => sharedKind ?? creatureFor(address));
+  const card = useRef<File | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -35,9 +36,32 @@ export function PassportView({ address, mine }: { address: string; mine: boolean
     setKind(i);
     try { localStorage.setItem(`fp-creature-${address}`, String(i)); } catch { /* storage unavailable */ }
   }
+  // The picture is fetched ahead of time: browsers only open the share sheet straight after a tap, with no waiting in between.
+  const cardUrl = `/api/card?address=${address}&c=${kind}`;
+  const stamp = data ? `${data.entries.length}-${data.nScored}-${data.skillBps}` : null;
+  useEffect(() => {
+    if (!stamp) return;
+    card.current = null;
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      fetch(cardUrl, { signal: ctl.signal })
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((b) => { if (b) card.current = new File([b], "forecaster-passport.png", { type: "image/png" }); })
+        .catch(() => { /* sharing falls back to the link */ });
+    }, 500);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [cardUrl, stamp]);
+
   async function share() {
-    const url = `${location.origin}/passport/${address}`;
-    try { if (navigator.share) await navigator.share({ title: "My Forecaster Passport", url }); else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } } catch { /* cancelled */ }
+    const url = `${location.origin}/passport/${address}?c=${kind}`;
+    const title = mine ? "My Forecaster Passport" : "A Forecaster Passport";
+    const text = mine ? "My Forecaster Passport: every call stamped on Solana and scored against the market." : "A Forecaster Passport: every call stamped on Solana and scored against the market.";
+    try {
+      const file = card.current;
+      if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title, text: `${text} ${url}` });
+      else if (navigator.share) await navigator.share({ title, text, url });
+      else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    } catch { /* cancelled */ }
   }
 
   if (error) return <div className="notice err" role="alert" style={{ marginTop: 28 }}>{error}</div>;
@@ -53,6 +77,7 @@ export function PassportView({ address, mine }: { address: string; mine: boolean
         <div className="mono">{mine ? "Your passport" : `Passport of ${short(address)}`}</div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <Link href="/" className="btn ghost">Make {mine ? "another" : "your own"} call</Link>
+          <a className="btn ghost" href={`${cardUrl}&dl=1`} download="forecaster-passport.png">Save image</a>
           <button type="button" className="btn dark" onClick={share}>{copied ? "Link copied" : "Share this passport"}</button>
         </div>
       </div>

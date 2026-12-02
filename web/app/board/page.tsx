@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CREATURES, creatureFor } from "@/components/Blip";
+import { CREATURES, Face as CreatureFace, creatureFor } from "@/components/Blip";
 import { api, short, signedPct } from "@/components/format";
 import { useForecaster } from "@/components/useForecaster";
 
@@ -10,7 +10,7 @@ interface Row { address: string; nScored: number; skillBps: number; tier: number
 interface BoardData { minScored: number; ranked: Row[]; warming: Row[]; passports: number }
 
 function Face({ address }: { address: string }) {
-  return <span className="face" aria-hidden="true" style={{ background: CREATURES[creatureFor(address)]!.body }}><i /><i /></span>;
+  return <CreatureFace color={CREATURES[creatureFor(address)]!.body} />;
 }
 
 export default function Board() {

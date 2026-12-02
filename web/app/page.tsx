@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Blip } from "@/components/Blip";
+import { Blip, Eyes } from "@/components/Blip";
 import { api, day, pct } from "@/components/format";
 
 interface MarketCard { ticker: string; question: string; context: string | null; yesLabel: string | null; category: string; yesPriceBps: number; endsAt: number }
@@ -12,13 +12,10 @@ const STAMPS = [["FREE ENTRY", "#C4291C", -3], ["SCORED VS MARKET", "#3D4FC4", 2
 export default function Home() {
   const [markets, setMarkets] = useState<MarketCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [look, setLook] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
     api<{ markets: MarketCard[] }>("/api/markets").then((d) => setMarkets(d.markets)).catch((e) => setError(e.message));
   }, []);
-
-  const pupil = { transform: `translate3d(${(look.x * 22).toFixed(1)}px, ${(look.y * 14).toFixed(1)}px, 0)` };
 
   return (
     <>
@@ -111,18 +108,10 @@ export default function Home() {
         ) : null}
       </section>
 
-      <section
-        className="peek"
-        onMouseMove={(e) => {
-          const b = e.currentTarget.getBoundingClientRect();
-          const clamp = (v: number) => Math.max(-1, Math.min(1, v));
-          setLook({ x: clamp(((e.clientX - b.left) / b.width - 0.5) * 2), y: clamp(((e.clientY - b.top) / b.height - 0.75) * 2) });
-        }}
-        onMouseLeave={() => setLook({ x: 0, y: 0 })}
-      >
+      <section className="peek">
         <h2>Go on,<br />make a call.</h2>
         <a href="#markets" className="btn dark" style={{ marginTop: 22 }}>Pick a market →</a>
-        <div className="eyes" aria-hidden="true"><div className="eye"><i style={pupil} /></div><div className="eye"><i style={pupil} /></div></div>
+        <Eyes />
       </section>
     </>
   );

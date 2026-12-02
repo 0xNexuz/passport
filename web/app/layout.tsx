@@ -3,9 +3,15 @@ import { Nav } from "@/components/Nav";
 import { Providers } from "./providers";
 import "./globals.css";
 
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "https://fcpst.vercel.app");
+const DESCRIPTION = "Predict real markets for free. Every call is stamped on Solana and scored against the market's own price.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE),
   title: "Forecaster Passport",
-  description: "Predict real markets for free. Every call is stamped on Solana and scored against the market's own price.",
+  description: DESCRIPTION,
+  openGraph: { title: "Forecaster Passport", description: DESCRIPTION, siteName: "Forecaster Passport", type: "website", images: [{ url: "/api/card", width: 1200, height: 630, alt: "Forecaster Passport" }] },
+  twitter: { card: "summary_large_image", title: "Forecaster Passport", description: DESCRIPTION, images: ["/api/card"] },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#F6F3EC" };
 

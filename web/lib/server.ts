@@ -3,7 +3,7 @@ import "server-only";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
 import { normalizeKalshiMarket, type Market } from "./kalshi";
-import { PROGRAM_ID, accountDisc, configPda } from "./program";
+import { PROGRAM_ID, accountDisc, configPda, decodePassport, decodePrediction, passportPda } from "./program";
 
 export const RPC_URL = process.env.RPC_URL || "https://api.devnet.solana.com";
 const KALSHI = process.env.KALSHI_BASE || "https://external-api.kalshi.com/trade-api/v2";
@@ -156,4 +156,24 @@ export function rateLimit(req: Request, key: string, max: number, windowMs: numb
   recent.push(now);
   hits.set(id, recent);
   if (hits.size > 5000) hits.clear();
+}
+
+/** The numbers on a passport, read straight from the chain. No market lookups, so it is quick enough for an image. */
+export async function passportSummary(user: PublicKey) {
+  const conn = connection();
+  const [config, passInfo, preds] = await Promise.all([
+    readConfig(conn),
+    conn.getAccountInfo(passportPda(user)),
+    programAccounts(conn, "Prediction", { offset: 8, key: user }),
+  ]);
+  const pass = passInfo ? decodePassport(passInfo.data) : null;
+  const scored = preds.filter((a) => decodePrediction(a.account.data).scored).length;
+  return {
+    calls: preds.length,
+    waiting: preds.length - scored,
+    nScored: pass?.nScored ?? 0,
+    skillBps: pass?.skillBps ?? 0,
+    tier: pass?.tier ?? 0,
+    minScored: config.minScored,
+  };
 }
