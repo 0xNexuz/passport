@@ -149,7 +149,7 @@ export interface PredictWindow {
 
 export const DEFAULT_WINDOW = {
   minCloseInMs: 60 * 60 * 1000,
-  maxCloseInMs: 72 * 60 * 60 * 1000,
+  maxCloseInMs: 120 * 60 * 60 * 1000,
   maxSpreadBps: 1_000,
   // Dec 1 2026 sample: of 169 tight-spread markets closing within 48h, 137 had volume_fp >= 1000.
   minVolumeFp: 1_000,

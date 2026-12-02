@@ -6,12 +6,18 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const all = await fetchOpenMarkets(72, 8);
+    // Two scans side by side: the next 3 days (quick results) and days 3 to 5 (more choice). Scanning them separately
+    // means a long list of later markets can never push the soon-to-finish ones out of the scan.
+    const [soon, later] = await Promise.all([fetchOpenMarkets(72, 8), fetchOpenMarkets(120, 5, 72).catch(() => [])]);
+    const all = [...soon, ...later];
     const window = { nowMs: Date.now(), ...DEFAULT_WINDOW };
-    const list = all
-      .filter((v) => isPredictable(v.market, window).ok)
-      .sort((a, b) => (b.market.volumeFp ?? 0) - (a.market.volumeFp ?? 0))
-      .slice(0, 36)
+    const cut = window.nowMs + 72 * 3_600_000;
+    const seen = new Set<string>();
+    const ok = all
+      .filter((v) => !seen.has(v.market.id) && !!seen.add(v.market.id) && isPredictable(v.market, window).ok)
+      .sort((a, b) => (b.market.volumeFp ?? 0) - (a.market.volumeFp ?? 0));
+    // Quick-result markets first, then the later ones.
+    const list = [...ok.filter((v) => v.market.endsAtMs <= cut).slice(0, 36), ...ok.filter((v) => v.market.endsAtMs > cut).slice(0, 18)]
       .map((v) => ({
         ticker: v.market.id,
         question: v.question,

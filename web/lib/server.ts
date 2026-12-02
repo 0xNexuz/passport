@@ -102,14 +102,14 @@ export async function fetchMarket(ticker: string): Promise<MarketView> {
   return v;
 }
 
-/** Open, non-combo markets ending within `hours`. Cached briefly: this is a browse list, not a price source. */
-export async function fetchOpenMarkets(hours: number, pages: number): Promise<MarketView[]> {
+/** Open, non-combo markets closing between `fromHours` and `hours` from now. Cached briefly: this is a browse list, not a price source. */
+export async function fetchOpenMarkets(hours: number, pages: number, fromHours = 0): Promise<MarketView[]> {
   const now = Math.floor(Date.now() / 1000 / 300) * 300; // 5-minute buckets keep the cache key stable
   const out: MarketView[] = [];
   let cursor = "";
   for (let page = 0; page < pages; page++) {
     const j = await kalshiJson(
-      `/markets?status=open&mve_filter=exclude&min_close_ts=${now}&max_close_ts=${now + hours * 3600}&limit=100&cursor=${cursor}`,
+      `/markets?status=open&mve_filter=exclude&min_close_ts=${now + fromHours * 3600}&max_close_ts=${now + hours * 3600}&limit=100&cursor=${cursor}`,
       120,
     );
     for (const raw of j.markets ?? []) {

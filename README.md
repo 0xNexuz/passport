@@ -165,7 +165,7 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | A non-admin, including the oracle, updating the config | Rejected |
 
 **What the market adapter refuses.** It fails closed: a market with a missing or odd field is
-excluded, never guessed. A market can be predicted only if it is open, ends between 1 and 72
+excluded, never guessed. A market can be predicted only if it is open, ends between 1 and 120
 hours from now, has not started, has a two-sided quote priced 5% to 95% with a spread of 10% or
 less, and has traded volume of at least 1,000. Results are recorded only once Kalshi marks the
 market `finalized`.
