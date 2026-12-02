@@ -7,6 +7,8 @@
 //
 // The oracle key (default ~/passport-oracle.json) co-signs commits and pays fees. Keys are read
 // from disk and never printed. Every commit is appended to data/commits.jsonl (public data only).
+import { execFileSync } from "node:child_process";
+import { setDefaultResultOrder } from "node:dns";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -20,6 +22,9 @@ import {
   commitIx, decodeMarketResult, decodePassport, decodePrediction, marketPda, passportPda,
   predictionPda, resolveIx, scoreIx,
 } from "./lib";
+
+// Prefer IPv4: some networks advertise IPv6 addresses they cannot actually route.
+setDefaultResultOrder("ipv4first");
 
 const KALSHI = process.env.KALSHI_BASE ?? "https://external-api.kalshi.com/trade-api/v2";
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
@@ -36,19 +41,39 @@ const loadKey = (p: string) => Keypair.fromSecretKey(Uint8Array.from(JSON.parse(
 const oracleKey = () => loadKey(process.env.ORACLE_KEYPAIR ?? "~/passport-oracle.json");
 const userKey = () => loadKey(arg("user", "~/.config/solana/id.json")!);
 
+function describe(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+  return cause ? `${e.message} (${cause.code ?? ""} ${cause.message ?? ""})`.trim() : e.message;
+}
+
+/** Same request through curl, which copes better with flaky links (HTTP/1.1, built-in retries). */
+function curlJson(url: string): any {
+  const out = execFileSync(
+    "curl",
+    ["-fsS", "--http1.1", "--retry", "3", "--retry-all-errors", "--max-time", "60", url],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  return JSON.parse(out);
+}
+
 async function getJson(url: string): Promise<any> {
-  let lastErr: unknown;
-  for (let attempt = 1; attempt <= 4; attempt++) {
+  let fetchErr = "";
+  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(45_000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.json();
     } catch (e) {
-      lastErr = e;
-      await new Promise((r) => setTimeout(r, 1500 * attempt));
+      fetchErr = describe(e);
     }
   }
-  throw lastErr;
+  try {
+    return curlJson(url);
+  } catch (e) {
+    const curlErr = e instanceof Error ? ((e as { stderr?: string }).stderr || e.message).toString().trim() : String(e);
+    throw new Error(`could not fetch ${url}\n  node fetch: ${fetchErr}\n  curl: ${curlErr}`);
+  }
 }
 
 async function fetchMarket(ticker: string): Promise<{ raw: any; market: Market }> {
