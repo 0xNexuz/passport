@@ -389,6 +389,24 @@ fn print_initialize_config_bytes() {
     assert_eq!(ix.accounts[0].pubkey, config_pda());
 }
 
+/// Prints instruction bytes and account lists so scripts/lib.ts can be checked against them.
+#[test]
+fn print_instruction_encodings() {
+    let (user, oracle, h) = (Pubkey::new_from_array([7; 32]), Pubkey::new_from_array([9; 32]), [3u8; 32]);
+    let dump = |name: &str, ix: Instruction| {
+        let hex: String = ix.data.iter().map(|b| format!("{b:02x}")).collect();
+        let metas: Vec<String> = ix
+            .accounts
+            .iter()
+            .map(|m| format!("{}:{}{}", m.pubkey, if m.is_signer { "s" } else { "-" }, if m.is_writable { "w" } else { "-" }))
+            .collect();
+        println!("IX {name} {hex} {}", metas.join(","));
+    };
+    dump("commit", commit_ix(&user, &oracle, h, 6_300, 4_200));
+    dump("resolve", resolve_ix(&oracle, h, 2));
+    dump("score", score_ix(&user, h));
+}
+
 // ------------------------------------------------------------------ commit attacks
 
 #[test]

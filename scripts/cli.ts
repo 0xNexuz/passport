@@ -1,0 +1,196 @@
+// Operator CLI for Forecaster Passport (devnet).
+//
+//   npx tsx cli.ts list [--limit 15] [--hours 72]
+//   npx tsx cli.ts commit --ticker <KALSHI_TICKER> --prob <1-99> [--user <keypair.json>] [--dry-run]
+//   npx tsx cli.ts resolve [--dry-run]
+//   npx tsx cli.ts show [--user <keypair.json> | --address <PUBKEY>]
+//
+// The oracle key (default ~/passport-oracle.json) co-signs commits and pays fees. Keys are read
+// from disk and never printed. Every commit is appended to data/commits.jsonl (public data only).
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Connection, Keypair, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import {
+  DEFAULT_WINDOW, isPredictable, marketHash, marketHashHex, normalizeKalshiMarket, resolvedOutcome,
+  type Market,
+} from "../packages/markets/src/kalshi";
+import {
+  commitIx, decodeMarketResult, decodePassport, decodePrediction, marketPda, passportPda,
+  predictionPda, resolveIx, scoreIx,
+} from "./lib";
+
+const KALSHI = process.env.KALSHI_BASE ?? "https://external-api.kalshi.com/trade-api/v2";
+const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
+const LOG = join(dirname(fileURLToPath(import.meta.url)), "..", "data", "commits.jsonl");
+
+const argv = process.argv.slice(3);
+const arg = (name: string, fallback?: string) => {
+  const i = argv.indexOf(`--${name}`);
+  return i > -1 && argv[i + 1] !== undefined ? argv[i + 1]! : fallback;
+};
+const flag = (name: string) => argv.includes(`--${name}`);
+const expand = (p: string) => p.replace(/^~/, homedir());
+const loadKey = (p: string) => Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(expand(p), "utf8"))));
+const oracleKey = () => loadKey(process.env.ORACLE_KEYPAIR ?? "~/passport-oracle.json");
+const userKey = () => loadKey(arg("user", "~/.config/solana/id.json")!);
+
+async function getJson(url: string): Promise<any> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(45_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+      return await res.json();
+    } catch (e) {
+      lastErr = e;
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+    }
+  }
+  throw lastErr;
+}
+
+async function fetchMarket(ticker: string): Promise<{ raw: any; market: Market }> {
+  const j = await getJson(`${KALSHI}/markets/${encodeURIComponent(ticker)}`);
+  const raw = j.market ?? j;
+  const market = normalizeKalshiMarket(raw);
+  if (!market) throw new Error(`could not read market ${ticker} (missing or unexpected fields)`);
+  if (market.id !== ticker) throw new Error(`asked for ${ticker} but got ${market.id}`);
+  return { raw, market };
+}
+
+const fmtTime = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
+const window = () => ({ nowMs: Date.now(), ...DEFAULT_WINDOW });
+
+async function list() {
+  const limit = Number(arg("limit", "15"));
+  const hours = Number(arg("hours", "72"));
+  const now = Math.floor(Date.now() / 1000);
+  const found: { raw: any; market: Market }[] = [];
+  let cursor = "";
+  let scanned = 0;
+  for (let page = 0; page < 12; page++) {
+    // Small pages: large responses get cut off on slow connections.
+    const j = await getJson(
+      `${KALSHI}/markets?status=open&mve_filter=exclude&min_close_ts=${now}&max_close_ts=${now + hours * 3600}&limit=50&cursor=${cursor}`,
+    );
+    for (const raw of j.markets ?? []) {
+      scanned++;
+      const market = normalizeKalshiMarket(raw);
+      if (market && isPredictable(market, { ...window(), maxCloseInMs: hours * 3_600_000 }).ok) found.push({ raw, market });
+    }
+    cursor = j.cursor ?? "";
+    if (!cursor) break;
+  }
+  found.sort((a, b) => (b.market.volumeFp ?? 0) - (a.market.volumeFp ?? 0));
+  console.log(`scanned ${scanned} open markets; ${found.length} predictable; showing top ${Math.min(limit, found.length)} by volume\n`);
+  for (const { raw, market } of found.slice(0, limit)) {
+    console.log(`${market.id}`);
+    console.log(`  ${raw.title ?? ""}${raw.yes_sub_title ? `  [YES = ${raw.yes_sub_title}]` : ""}`);
+    console.log(`  market says YES ${(market.yesPriceBps! / 100).toFixed(1)}%   spread ${(market.spreadBps! / 100).toFixed(1)}%   volume ${market.volumeFp}   ends ${fmtTime(market.endsAtMs)}`);
+    if (typeof raw.rules_primary === "string") console.log(`  rule: ${raw.rules_primary.slice(0, 220)}`);
+    console.log();
+  }
+}
+
+async function commit() {
+  const ticker = arg("ticker");
+  const probPct = Number(arg("prob"));
+  if (!ticker) throw new Error("--ticker is required");
+  if (!Number.isFinite(probPct) || probPct < 1 || probPct > 99) throw new Error("--prob must be between 1 and 99 (percent chance of YES)");
+  const probBps = Math.round(probPct * 100);
+
+  const { raw, market } = await fetchMarket(ticker);
+  const check = isPredictable(market, window());
+  if (!check.ok) throw new Error(`market is not predictable right now: ${check.reason}`);
+
+  const user = userKey();
+  const oracle = oracleKey();
+  const hash = marketHash(market);
+  const conn = new Connection(RPC, "confirmed");
+
+  console.log(`market:  ${market.id}\n         ${raw.title ?? ""}${raw.yes_sub_title ? `  [YES = ${raw.yes_sub_title}]` : ""}`);
+  console.log(`price:   market says YES ${(market.yesPriceBps! / 100).toFixed(1)}%  (snapshot now, attested by oracle)`);
+  console.log(`you:     YES ${(probBps / 100).toFixed(1)}%\nends:    ${fmtTime(market.endsAtMs)}\nuser:    ${user.publicKey.toBase58()}\nhash:    ${marketHashHex(market)}`);
+
+  if (await conn.getAccountInfo(predictionPda(user.publicKey, hash))) {
+    throw new Error("this wallet already predicted this market; predictions cannot be changed");
+  }
+  if (await conn.getAccountInfo(marketPda(hash))) throw new Error("market already has an on-chain result");
+  if (flag("dry-run")) return console.log("dry run: nothing sent");
+
+  const ix = commitIx(user.publicKey, oracle.publicKey, hash, probBps, market.yesPriceBps!);
+  const tx = new Transaction().add(ix);
+  tx.feePayer = oracle.publicKey;
+  const signature = await sendAndConfirmTransaction(conn, tx, [oracle, user]);
+  const record = {
+    ticker: market.id, hash: marketHashHex(market), user: user.publicKey.toBase58(), probBps,
+    marketPriceBps: market.yesPriceBps, spreadBps: market.spreadBps, volumeFp: market.volumeFp,
+    endsAt: fmtTime(market.endsAtMs), committedAt: new Date().toISOString(), cluster: RPC, signature,
+  };
+  appendFileSync(LOG, JSON.stringify(record) + "\n");
+  console.log(`\ncommitted. signature: ${signature}\nhttps://explorer.solana.com/tx/${signature}?cluster=devnet`);
+}
+
+function readLog(): any[] {
+  if (!existsSync(LOG)) return [];
+  return readFileSync(LOG, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+}
+
+async function resolve() {
+  const conn = new Connection(RPC, "confirmed");
+  const oracle = oracleKey();
+  const records = readLog();
+  const tickers = [...new Set(records.map((r) => r.ticker as string))];
+  console.log(`${records.length} logged predictions on ${tickers.length} markets`);
+  for (const ticker of tickers) {
+    const { market } = await fetchMarket(ticker);
+    const hash = marketHash(market);
+    let onchain = await conn.getAccountInfo(marketPda(hash));
+    if (!onchain) {
+      const outcome = resolvedOutcome(market); // finalized yes/no only
+      if (outcome === null) {
+        console.log(`- ${ticker}: not final yet (status ${market.status}, result '${market.result}')`);
+        continue;
+      }
+      console.log(`- ${ticker}: Kalshi finalized ${market.result.toUpperCase()}; recording on-chain`);
+      if (flag("dry-run")) continue;
+      const sig = await sendAndConfirmTransaction(conn, new Transaction().add(resolveIx(oracle.publicKey, hash, outcome)), [oracle]);
+      console.log(`  resolved: ${sig}`);
+      onchain = await conn.getAccountInfo(marketPda(hash));
+    } else {
+      console.log(`- ${ticker}: already resolved on-chain (outcome ${decodeMarketResult(onchain.data).outcome})`);
+    }
+    if (!onchain || flag("dry-run")) continue;
+    for (const r of records.filter((x) => x.ticker === ticker)) {
+      const user = new PublicKey(r.user);
+      const predInfo = await conn.getAccountInfo(predictionPda(user, hash));
+      if (!predInfo) { console.log(`  ${r.user}: no prediction account found`); continue; }
+      if (decodePrediction(predInfo.data).scored) { console.log(`  ${r.user}: already scored`); continue; }
+      const sig = await sendAndConfirmTransaction(conn, new Transaction().add(scoreIx(user, hash)), [oracle]);
+      console.log(`  ${r.user}: scored ${sig}`);
+    }
+  }
+}
+
+async function show() {
+  const address = arg("address");
+  const user = address ? new PublicKey(address) : userKey().publicKey;
+  const conn = new Connection(RPC, "confirmed");
+  const info = await conn.getAccountInfo(passportPda(user));
+  if (!info) return console.log(`no passport yet for ${user.toBase58()}`);
+  const p = decodePassport(info.data);
+  console.log({ ...p, sumUserBrier: p.sumUserBrier.toString(), sumMarketBrier: p.sumMarketBrier.toString(), skillPct: p.skillBps / 100 });
+}
+
+const commands: Record<string, () => Promise<void>> = { list, commit, resolve, show };
+const run = commands[process.argv[2] ?? ""];
+if (!run) {
+  console.log("usage: npx tsx cli.ts <list|commit|resolve|show> [options]   (see top of scripts/cli.ts)");
+  process.exit(1);
+}
+run().catch((e) => {
+  console.error(`ERROR: ${e instanceof Error ? e.message : e}`);
+  process.exit(1);
+});

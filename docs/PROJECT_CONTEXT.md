@@ -35,7 +35,7 @@ Durable state for recovery. Update after material progress. Never store secrets.
 
 ## Development Progress
 - IMPLEMENTED + VERIFIED LOCAL: `crates/passport-math` (14 tests)
-- IMPLEMENTED + VERIFIED LOCAL: `programs/passport` (SBF build + 18 LiteSVM tests pass on owner's machine); NOT deployed
+- IMPLEMENTED + VERIFIED LOCAL: `programs/passport` (SBF build + 22 LiteSVM tests pass on owner's machine); DEPLOYED to devnet Dec 2 (owner-reported)
 - IMPLEMENTED: `scripts/spike-dflow.sh`, calibration example
 - IMPLEMENTED + VERIFIED LOCAL: `packages/markets` Kalshi adapter (normalize, predictable filter, outcome mapping, market hash); 26 vitest tests on fixtures built from Kalshi's documented schema, NOT real responses
 - Repo pushed to github.com/0xNexuz/passport (owner authorized push Dec 1)
@@ -71,6 +71,8 @@ Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 - Dec 2: added admin-only `update_config` (oracle rotation + tier rules; not retroactive) with 3 new LiteSVM tests (21 total; the 3 new ones + byte check compile but are NOT yet run against the new build). Error `NotAdmin` = 6008
 - Dec 2: `scripts/init-config.mjs` hand-encodes initialize_config; its bytes and config PDA match the Rust client output exactly (checked in sandbox). Devnet demo thresholds proposed: min_scored 10 (labelled demo; production default stays 30)
 - Dec 2: owner's devnet wallet BRQNysPJ4W1QaerVcqwmUeVUFWexAd9wK8jAd6Xxtbc9 has 6.36 SOL; deploy awaiting owner running the commands
+- Dec 2: DEPLOYED to devnet by owner (owner-reported output; sandbox cannot reach devnet RPC to confirm): program C9U6SQGK8AkDGPZv3miYz7GZj7Pi795hiBrbWSztXZ8W, upgrade authority + admin BRQNysPJ4W1QaerVcqwmUeVUFWexAd9wK8jAd6Xxtbc9, config FCbgTDpzzTUG7dPE6LvqWqYSiwgs8hvdTuxGu6Ehszw2, oracle 6nxLujFCQDDAzUABa6MiXzJwdtQiiLe2UdmzK31sDaau (key at ~/passport-oracle.json on his machine, funded 1 SOL), demo thresholds min_scored 10 / 300 / 800 / 1500. Init tx 5CvnpoPVpNfYXTDxd5mKZwx6eMARARnYFcXobBUfJtUfqkar6qi2yvPCedevR3RPvCsdHZqXRT8JUhSrWgahyBee. On-chain IDL upload failed (optional; skipped). 22 LiteSVM tests passed on the deployed build
+- Dec 2: `scripts/lib.ts` (hand-encoded client; commit/resolve/score bytes and account lists match the Rust client exactly) and `scripts/cli.ts` (list/commit/resolve/show; typechecks; network paths NOT yet run). Commits are logged to data/commits.jsonl
 - Dec 1: combo (multivariate) markets excluded at the API (`mve_filter=exclude`) and in the adapter
 - Dec 1: Kalshi responses over ~300KB get cut off on owner's connection; fetch pages of 50 over HTTP/1.1 with retries
 - Dec 1: price benchmark is the mid of a two-sided quote; zero-bid, crossed or spread > 10% markets are excluded; last-trade price is never used
