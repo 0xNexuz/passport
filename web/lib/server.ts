@@ -1,0 +1,154 @@
+// Server-only helpers: Solana connection, oracle key, Kalshi access. Never import from client code.
+import "server-only";
+import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import bs58 from "bs58";
+import { normalizeKalshiMarket, type Market } from "./kalshi";
+import { PROGRAM_ID, accountDisc, configPda } from "./program";
+
+export const RPC_URL = process.env.RPC_URL || "https://api.devnet.solana.com";
+const KALSHI = process.env.KALSHI_BASE || "https://external-api.kalshi.com/trade-api/v2";
+
+export const connection = () => new Connection(RPC_URL, "confirmed");
+
+let cachedOracle: Keypair | null = null;
+/** The oracle keypair from the environment. Throws a clear error when it is not configured. */
+export function oracle(): Keypair {
+  if (cachedOracle) return cachedOracle;
+  const raw = process.env.ORACLE_KEYPAIR_JSON;
+  if (!raw) throw new HttpError(503, "The oracle is not configured on this server yet.");
+  try {
+    cachedOracle = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw)));
+  } catch {
+    throw new HttpError(503, "The oracle key on this server is not valid.");
+  }
+  return cachedOracle;
+}
+
+export class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+/** Turns thrown errors into JSON responses without leaking internals. */
+export function fail(e: unknown): Response {
+  if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
+  console.error(e);
+  return Response.json({ error: "Something went wrong on our side. Please try again." }, { status: 500 });
+}
+
+export function parsePubkey(v: unknown): PublicKey {
+  try {
+    if (typeof v !== "string" || v.length < 32 || v.length > 44) throw new Error();
+    return new PublicKey(v);
+  } catch {
+    throw new HttpError(400, "That is not a valid Solana address.");
+  }
+}
+
+export function parseTicker(v: unknown): string {
+  if (typeof v !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(v)) throw new HttpError(400, "That is not a valid market.");
+  return v;
+}
+
+async function kalshiJson(path: string, revalidate: number): Promise<any> {
+  let last: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${KALSHI}${path}`, { signal: AbortSignal.timeout(12_000), next: { revalidate } });
+      if (res.status === 404) throw new HttpError(404, "That market does not exist.");
+      if (!res.ok) throw new Error(`Kalshi HTTP ${res.status}`);
+      return await res.json();
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      last = e;
+    }
+  }
+  console.error("kalshi", path, last);
+  throw new HttpError(502, "Could not reach the market data source. Please try again.");
+}
+
+export interface MarketView {
+  market: Market;
+  question: string;
+  yesLabel: string | null;
+  rule: string | null;
+  category: string;
+}
+
+function view(raw: any): MarketView | null {
+  const market = normalizeKalshiMarket(raw);
+  if (!market) return null;
+  const s = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : null);
+  return {
+    market,
+    question: s(raw.title) ?? market.id,
+    yesLabel: s(raw.yes_sub_title),
+    rule: s(raw.rules_primary),
+    category: (s(raw.event_ticker) ?? market.id).split("-")[0]!.replace(/^KX/, ""),
+  };
+}
+
+/** One market, always fresh: this price is what the oracle attests. */
+export async function fetchMarket(ticker: string): Promise<MarketView> {
+  const j = await kalshiJson(`/markets/${encodeURIComponent(ticker)}`, 0);
+  const v = view(j.market ?? j);
+  if (!v || v.market.id !== ticker) throw new HttpError(502, "The market data came back in an unexpected shape.");
+  return v;
+}
+
+/** Open, non-combo markets ending within `hours`. Cached briefly: this is a browse list, not a price source. */
+export async function fetchOpenMarkets(hours: number, pages: number): Promise<MarketView[]> {
+  const now = Math.floor(Date.now() / 1000 / 300) * 300; // 5-minute buckets keep the cache key stable
+  const out: MarketView[] = [];
+  let cursor = "";
+  for (let page = 0; page < pages; page++) {
+    const j = await kalshiJson(
+      `/markets?status=open&mve_filter=exclude&min_close_ts=${now}&max_close_ts=${now + hours * 3600}&limit=100&cursor=${cursor}`,
+      120,
+    );
+    for (const raw of j.markets ?? []) {
+      const v = view(raw);
+      if (v) out.push(v);
+    }
+    cursor = j.cursor ?? "";
+    if (!cursor) break;
+  }
+  return out;
+}
+
+/** All program accounts of one type, optionally filtered by a pubkey at an offset. */
+export async function programAccounts(
+  conn: Connection,
+  name: Parameters<typeof accountDisc>[0],
+  at?: { offset: number; key: PublicKey },
+) {
+  const filters = [{ memcmp: { offset: 0, bytes: bs58.encode(accountDisc(name)) } }];
+  if (at) filters.push({ memcmp: { offset: at.offset, bytes: at.key.toBase58() } });
+  return conn.getProgramAccounts(PROGRAM_ID, { filters });
+}
+
+/** 8 disc | admin 32 | oracle 32 | min u32 | t1 i32 | t2 i32 | t3 i32 | bump */
+export async function readConfig(conn: Connection) {
+  const info = await conn.getAccountInfo(configPda());
+  if (!info || info.data.length < 88) throw new HttpError(503, "The program is not set up on this network.");
+  const d = info.data;
+  return {
+    oracle: new PublicKey(d.subarray(40, 72)),
+    minScored: d.readUInt32LE(72),
+    tierBps: [d.readInt32LE(76), d.readInt32LE(80), d.readInt32LE(84)] as const,
+  };
+}
+
+// Best-effort limiter. Serverless instances do not share memory, so this slows abuse rather than stopping it.
+const hits = new Map<string, number[]>();
+export function rateLimit(req: Request, key: string, max: number, windowMs: number) {
+  const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0]!.trim();
+  const id = `${key}:${ip}`;
+  const now = Date.now();
+  const recent = (hits.get(id) ?? []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) throw new HttpError(429, "Too many requests. Please wait a minute and try again.");
+  recent.push(now);
+  hits.set(id, recent);
+  if (hits.size > 5000) hits.clear();
+}

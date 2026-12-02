@@ -41,3 +41,21 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx tsc --noEmit -p .
+
+  web-app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shared files are identical copies
+        run: |
+          cmp packages/markets/src/kalshi.ts web/lib/kalshi.ts
+          cmp scripts/lib.ts web/lib/program.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: web
+      - run: npx tsc --noEmit
+        working-directory: web
+      - run: npx next build
+        working-directory: web

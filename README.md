@@ -131,7 +131,9 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Tier thresholds | Simulated | Monte Carlo only, see [`docs/calibration.txt`](docs/calibration.txt). Not real-market evidence |
 | Resolve and score on devnet | Not yet exercised | Code and simulator tests exist. Waiting for the first market to finalize |
 | Automatic resolving (`.github/workflows/resolver.yml`) | Real, running | Scheduled job every 15 minutes. It reads predictions from devnet and results from Kalshi. No market has been final yet, so it has not recorded a result |
-| Web app, guest wallets, leaderboard, share card | Not built | Designed only |
+| Web app (`web/`): markets, predict, passport, leaderboard | Built, not yet deployed | Production build passes and error paths were exercised locally. The full flow has not been run against devnet yet |
+| Sign-in with email or wallet (Privy) | Built, not yet exercised | Types check against the SDK. No real sign-in has been tested yet |
+| Share card image | Not built | A share link exists; the image card does not |
 | Real-money trading step | Not built | Not part of the current scope |
 
 ## Security model
@@ -174,6 +176,9 @@ These are designed in and stated openly.
 - **The oracle is trusted.** One server key attests the price, that the market was open, and the
   outcome. A wrong recorded outcome cannot be corrected. A multisig or a dispute window is future
   work.
+- **The app's rate limit is best-effort.** The server only signs transactions it built itself, and it
+  stops when the oracle's fee balance runs low, but a determined person could still use up the
+  devnet fee budget.
 - **Not sybil-resistant.** One person can open several passports and show only the best one.
 - **Calls are public.** Anyone can copy a forecaster's call before the market closes.
 - **Luck at small samples.** In simulation, some no-skill forecasters reach a tier by chance. A
@@ -218,6 +223,7 @@ crates/passport-math/   Pure scoring maths shared by the program and tests
 crates/passport-tests/  Program tests in a local Solana simulator (LiteSVM)
 packages/markets/       Kalshi adapter: normalize, filter, map outcomes, hash tickers
 scripts/                Operator CLI, hand-encoded client, config init script
+web/                    Next.js app: pages, server routes for the oracle, Privy sign-in
 data/commits.jsonl      Public log of every prediction committed so far
 docs/                   Project context, decision log, calibration output
 app-assets/             Logo and favicon
@@ -230,12 +236,9 @@ Submissions close 8 December 2026, 22:00 Lagos time.
 | Priority | Item |
 |---|---|
 | P0 | First market resolved and scored on devnet, with transaction links here |
-| P0 | Web app: markets, predict, passport |
-| P0 | Server routes for the oracle, with rate limits and server-built transactions only |
-| P0 | Guest passport for people without a wallet, plus wallet connect |
+| P0 | Deploy the web app and run the full flow with real testers |
 | P0 | Real testers, and at least one passport with 10 resolved calls |
 | P0 | Pitch video and technical walkthrough |
-| P1 | Leaderboard with a minimum-calls rule and an "early results" label |
 | P1 | Share card for a passport |
 | P2 | `getTier(wallet)` helper for other apps |
 
@@ -244,6 +247,7 @@ Submissions close 8 December 2026, 22:00 Lagos time.
 - [Anchor](https://github.com/solana-foundation/anchor) and the Solana crates it depends on
 - [LiteSVM](https://github.com/LiteSVM/litesvm) for program tests
 - [`@solana/web3.js`](https://github.com/solana-foundation/solana-web3.js), TypeScript, tsx, Vitest
+- [Next.js](https://nextjs.org), React, and [Privy](https://privy.io) for sign-in and embedded wallets
 - Market data from Kalshi's public API
 
 Everything else in this repository is original work written during the hackathon.
