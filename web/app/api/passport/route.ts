@@ -29,6 +29,7 @@ export async function GET(req: Request) {
           try {
             const v = await fetchMarket(ticker);
             question = v.yesLabel && !v.question.includes(v.yesLabel) ? `${v.question} (${v.yesLabel})` : v.question;
+            if (v.context) question = `${v.context}: ${question}`;
             endsAt = v.market.endsAtMs;
           } catch {
             /* keep the ticker as the label */

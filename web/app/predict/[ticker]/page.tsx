@@ -5,7 +5,7 @@ import { use, useEffect, useState } from "react";
 import { api, day, pct } from "@/components/format";
 import { useForecaster } from "@/components/useForecaster";
 
-interface MarketDetail { ticker: string; question: string; yesLabel: string | null; rule: string | null; category: string; yesPriceBps: number | null; endsAt: number; predictable: boolean; reason: string | null }
+interface MarketDetail { ticker: string; question: string; context: string | null; yesLabel: string | null; rule: string | null; category: string; yesPriceBps: number | null; endsAt: number; predictable: boolean; reason: string | null }
 
 const REASONS: Record<string, string> = {
   "not-open": "This market is closed.",
@@ -77,6 +77,7 @@ export default function Predict({ params }: { params: Promise<{ ticker: string }
         <Link href="/" className="btn ghost" aria-label="Back to markets" style={{ minHeight: 44, padding: "0 16px" }}>←</Link>
         <div className="mono">{market.category} · Ends {day(market.endsAt)}</div>
       </div>
+      {market.context ? <div style={{ fontWeight: 600, marginBottom: -10 }}>{market.context}</div> : null}
       <h1>{market.question}</h1>
       {market.yesLabel ? <p className="muted" style={{ margin: "-8px 0 0", fontSize: 14 }}>Yes means: {market.yesLabel}</p> : null}
       {market.rule ? <details className="muted" style={{ fontSize: 13 }}><summary style={{ cursor: "pointer", minHeight: 32 }}>The exact rule</summary><p style={{ margin: "6px 0 0" }}>{market.rule}</p></details> : null}

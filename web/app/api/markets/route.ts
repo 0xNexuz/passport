@@ -15,6 +15,7 @@ export async function GET() {
       .map((v) => ({
         ticker: v.market.id,
         question: v.question,
+        context: v.context,
         yesLabel: v.yesLabel,
         category: v.category,
         yesPriceBps: v.market.yesPriceBps,

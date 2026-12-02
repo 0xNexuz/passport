@@ -11,6 +11,7 @@ export async function GET(req: Request) {
     return Response.json({
       ticker: v.market.id,
       question: v.question,
+      context: v.context,
       yesLabel: v.yesLabel,
       rule: v.rule,
       category: v.category,

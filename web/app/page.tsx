@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Blip } from "@/components/Blip";
 import { api, day, pct } from "@/components/format";
 
-interface MarketCard { ticker: string; question: string; yesLabel: string | null; category: string; yesPriceBps: number; endsAt: number }
+interface MarketCard { ticker: string; question: string; context: string | null; yesLabel: string | null; category: string; yesPriceBps: number; endsAt: number }
 
 const STAMPS = [["FREE ENTRY", "#C4291C", -3], ["SCORED VS MARKET", "#3D4FC4", 2], ["NO EDITS · EVER", "#1F6B3A", -2], ["REAL MARKETS", "#6B3FA0", 3], ["ON SOLANA", "#17150F", -1]] as const;
 
@@ -97,6 +97,7 @@ export default function Home() {
             {markets.map((m) => (
               <Link key={m.ticker} href={`/predict/${encodeURIComponent(m.ticker)}`} className="card">
                 <div className="mono" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{m.category}</span><span>Ends {day(m.endsAt)}</span></div>
+                {m.context ? <div style={{ fontSize: 14, fontWeight: 600, marginBottom: -8 }}>{m.context}</div> : null}
                 <div className="q">{m.question}</div>
                 {m.yesLabel ? <div className="muted" style={{ fontSize: 13, marginTop: -8 }}>Yes means: {m.yesLabel}</div> : null}
                 <div>

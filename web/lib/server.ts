@@ -74,14 +74,19 @@ export interface MarketView {
   yesLabel: string | null;
   rule: string | null;
   category: string;
+  /** The match or event the question is about, when the question alone does not say ("Draw 0-0?"). */
+  context: string | null;
 }
 
 function view(raw: any): MarketView | null {
   const market = normalizeKalshiMarket(raw);
   if (!market) return null;
   const s = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : null);
+  // Sports rules read "... in the A vs B professional <league> game ...". Pull out "A vs B".
+  const fixture = /\bin the (.{3,80}? vs .{3,80}?) professional\b/.exec(s(raw.rules_primary) ?? "")?.[1] ?? null;
   return {
     market,
+    context: fixture,
     question: s(raw.title) ?? market.id,
     yesLabel: s(raw.yes_sub_title),
     rule: s(raw.rules_primary),
