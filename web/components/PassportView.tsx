@@ -21,9 +21,17 @@ export function PassportView({ address, mine, sharedKind = null }: { address: st
 
   useEffect(() => {
     let alive = true;
-    const load = () => api<PassportData>(`/api/passport?address=${address}`).then((d) => alive && setData(d)).catch((e) => alive && setError(e.message));
-    load();
-    const t = setInterval(load, 60_000); // results arrive on their own; keep the page current
+    const load = () => api<PassportData>(`/api/passport?address=${address}`).then((d) => { if (alive) setData(d); return d; }).catch((e) => { if (alive) setError(e.message); return null; });
+    // Results arrive on their own: when a call's market has ended, ask the server to record the result and score it.
+    const tick = async () => {
+      const d = await load();
+      const due = d?.entries.some((e) => !e.scored && (e.outcome !== null || e.endsAt === null || e.endsAt < Date.now()));
+      if (!due || !alive) return;
+      const r = await api<{ resolved: number; scored: number }>("/api/settle", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address }) }).catch(() => null);
+      if (alive && r && r.resolved + r.scored > 0) await load();
+    };
+    tick();
+    const t = setInterval(tick, 60_000);
     return () => { alive = false; clearInterval(t); };
   }, [address]);
 
@@ -147,7 +155,7 @@ export function PassportView({ address, mine, sharedKind = null }: { address: st
           <div className="sticky"><strong>House rule:</strong> copying the market&apos;s number scores exactly zero. Only your own judgment moves the needle.</div>
         </section>
       </div>
-      <p className="muted" style={{ fontSize: 13, marginTop: 16 }}>Results are recorded automatically, usually within about 15 minutes of a market being finalized. This page refreshes every minute.</p>
+      <p className="muted" style={{ fontSize: 13, marginTop: 16 }}>Results are recorded automatically once the market is finalized at its source, which can take a while after the event ends. This page checks every minute while it is open.</p>
     </>
   );
 }

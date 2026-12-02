@@ -22,6 +22,8 @@ export default function Board() {
     let alive = true;
     const load = () => api<BoardData>("/api/board").then((d) => alive && setData(d)).catch((e) => alive && setError(e.message));
     load();
+    // Opening the board also records any results that have come in, for everyone.
+    api<{ resolved: number; scored: number }>("/api/settle", { method: "POST" }).then((r) => { if (alive && r.resolved + r.scored > 0) load(); }).catch(() => null);
     const t = setInterval(load, 60_000);
     return () => { alive = false; clearInterval(t); };
   }, []);
