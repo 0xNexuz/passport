@@ -34,6 +34,7 @@ export async function POST(req: Request) {
       signature = await conn.sendRawTransaction(tx.serialize(), { maxRetries: 3 });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
+      if (/0x177a\b|StaleAttestation/i.test(msg)) throw new HttpError(409, "That took a little too long, so the price it was stamped against is out of date. Nothing was recorded. Please stamp again.");
       if (/blockhash/i.test(msg)) throw new HttpError(409, "That took too long and the request expired. Please try again.");
       if (/already in use|0x0\b/.test(msg)) throw new HttpError(409, "You already made a call on this market.");
       console.error("send failed", msg);

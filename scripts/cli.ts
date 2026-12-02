@@ -166,10 +166,12 @@ async function commit() {
   if (await conn.getAccountInfo(marketPda(hash))) throw new Error("market already has an on-chain result");
   if (flag("dry-run")) return console.log("dry run: nothing sent");
 
+  // The price was read just above; the program rejects the commit if it lands more than ~30 seconds after this slot.
+  const attestedSlot = await conn.getSlot("confirmed");
   // Register the ticker on-chain in the same transaction, so the market can always be looked up.
   const tx = new Transaction()
     .add(registerIx(oracle.publicKey, hash, market.id))
-    .add(commitIx(user.publicKey, oracle.publicKey, hash, probBps, market.yesPriceBps!));
+    .add(commitIx(user.publicKey, oracle.publicKey, hash, probBps, market.yesPriceBps!, attestedSlot));
   tx.feePayer = oracle.publicKey;
   let signature: string | null = null;
   try {

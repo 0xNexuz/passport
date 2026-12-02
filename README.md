@@ -124,7 +124,7 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Piece | Status | Evidence |
 |---|---|---|
 | Scoring maths (`crates/passport-math`) | Real, tested locally | 14 unit tests, including a check against a floating-point reference |
-| Solana program (`programs/passport`) | Real, on devnet | 26 tests run the compiled program in a local Solana simulator |
+| Solana program (`programs/passport`) | Real, on devnet | 28 tests run the compiled program in a local Solana simulator. The 2 newest (stale price attestation) are written and compile; they have not been run yet, and the price-freshness check is not on devnet until the next upgrade |
 | Market data adapter (`packages/markets`) | Real, tested locally | 38 tests, some on responses captured from the live Kalshi API |
 | Operator CLI (`scripts/cli.ts`) | Real, used on devnet | Listed live markets and committed the five predictions above |
 | Client encoding (`scripts/lib.ts`) | Real, cross-checked | Instruction bytes and account lists match the Rust client exactly |
@@ -144,19 +144,22 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 - A prediction needs two signatures: the forecaster's and the oracle's.
 - One prediction per wallet per market. It cannot be edited or repeated.
 - No prediction can be made on a market that already has a recorded result.
+- The oracle's price attestation carries the slot it was read at, and a prediction must land within
+  75 slots (about 30 seconds) of it. A signed price cannot be held back until the market has moved.
 - Only the oracle can record a result, only once, and only as yes or no.
 - A prediction is scored exactly once, against its own market's result, into its own passport.
 - Only the admin can change the oracle key or the tier rules.
 - Each market's ticker is registered on-chain, and the program checks it against the market hash,
   so a prediction's market can always be looked up and a wrong mapping cannot be stored.
 
-**Attacks covered by tests** (`crates/passport-tests`, 26 tests against the compiled program)
+**Attacks covered by tests** (`crates/passport-tests`, 28 tests against the compiled program)
 
 | Attack | Result |
 |---|---|
 | A fake oracle, or the user acting as their own oracle | Rejected |
 | Committing on someone's behalf without their signature | Rejected |
 | Changing or repeating a prediction | Rejected |
+| Sending a price attestation that is too old, or dated in the future | Rejected |
 | Predicting an already-resolved market, including by swapping in another market's empty result account | Rejected |
 | A non-oracle recording a result, or flipping a recorded result | Rejected |
 | Scoring before resolution, or scoring twice | Rejected |

@@ -18,6 +18,11 @@ const PRED_SEED: &[u8] = b"pred";
 const PASSPORT_SEED: &[u8] = b"passport";
 const TICKER_SEED: &[u8] = b"ticker";
 const MAX_TICKER_LEN: usize = 64;
+/// How old the oracle's price attestation may be when a commit lands, in slots (about 30 seconds).
+/// Without this, a user could collect several signed prices, wait, and send only the one the
+/// market has since moved away from in their favour. Slots, not wall-clock time, so that server
+/// and cluster clocks never have to agree.
+pub const MAX_ATTESTATION_AGE_SLOTS: u64 = 75;
 
 #[program]
 pub mod passport {
@@ -91,15 +96,24 @@ pub mod passport {
     }
 
     /// Commit a prediction. Both the user and the oracle must sign. The oracle signature
-    /// attests `market_price_bps` and that the market was open. The oracle pays rent.
+    /// attests `market_price_bps`, that the market was open, and the slot at which it read the
+    /// price (`attested_slot`). The commit must land within `MAX_ATTESTATION_AGE_SLOTS` of that
+    /// slot. The oracle pays rent.
     pub fn commit_prediction(
         ctx: Context<CommitPrediction>,
         market_hash: [u8; 32],
         prob_bps: u16,
         market_price_bps: u16,
+        attested_slot: u64,
     ) -> Result<()> {
         require!(pm::prediction_in_range(prob_bps), PassportError::ProbabilityOutOfRange);
         require!(pm::market_price_in_range(market_price_bps), PassportError::MarketPriceOutOfRange);
+
+        let clock = Clock::get()?;
+        require!(
+            attested_slot <= clock.slot && clock.slot - attested_slot <= MAX_ATTESTATION_AGE_SLOTS,
+            PassportError::StaleAttestation
+        );
 
         // The market must not already have a recorded result.
         let mr = &ctx.accounts.market_result;
@@ -108,7 +122,6 @@ pub mod passport {
             PassportError::MarketAlreadyResolved
         );
 
-        let clock = Clock::get()?;
         let user = ctx.accounts.user.key();
 
         let p = &mut ctx.accounts.prediction;
@@ -420,4 +433,6 @@ pub enum PassportError {
     NotAdmin,
     #[msg("Ticker is empty, too long, or does not match the market hash")]
     InvalidTicker,
+    #[msg("The price attestation is too old or from the future; request a fresh one")]
+    StaleAttestation,
 }

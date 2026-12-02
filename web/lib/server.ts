@@ -2,6 +2,7 @@
 import "server-only";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
+import { importSPKI, jwtVerify } from "jose";
 import { normalizeKalshiMarket, type Market } from "./kalshi";
 import { PROGRAM_ID, accountDisc, configPda, decodePassport, decodePrediction, passportPda } from "./program";
 
@@ -145,10 +146,52 @@ export async function readConfig(conn: Connection) {
   };
 }
 
+// Sign-in check. Privy access tokens are ES256 JWTs; the verification key is the app's PUBLIC key from the Privy
+// dashboard (Configuration > App settings), so it is safe to keep in an ordinary environment variable.
+const PRIVY_APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID || "cmx62gkj300p50hjw0b8jiaur";
+let privyKey: ReturnType<typeof importSPKI> | null = null;
+function verificationKey() {
+  const raw = process.env.PRIVY_VERIFICATION_KEY?.trim();
+  if (!raw) return null;
+  if (!privyKey) {
+    const body = raw.replace(/\\n/g, "\n");
+    const pem = body.includes("BEGIN") ? body : `-----BEGIN PUBLIC KEY-----\n${body}\n-----END PUBLIC KEY-----`;
+    privyKey = importSPKI(pem, "ES256");
+    privyKey.catch(() => { privyKey = null; });
+  }
+  return privyKey;
+}
+
+/**
+ * The signed-in person's Privy user id, taken from a verified `Authorization: Bearer` token.
+ * Returns null when PRIVY_VERIFICATION_KEY is not configured: the check is then off and the caller stays open.
+ * Throws 401 when the key is configured and the token is missing, expired or not from this app.
+ */
+export async function signedInUser(req: Request): Promise<string | null> {
+  const pending = verificationKey();
+  if (!pending) return null;
+  let key: Awaited<ReturnType<typeof importSPKI>>;
+  try {
+    key = await pending;
+  } catch (e) {
+    console.error("PRIVY_VERIFICATION_KEY could not be read", e);
+    throw new HttpError(503, "Sign-in checking is misconfigured on this server. Please tell the team.");
+  }
+  const token = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
+  if (!token) throw new HttpError(401, "Please sign in first.");
+  try {
+    const { payload } = await jwtVerify(token, key, { issuer: "privy.io", audience: PRIVY_APP_ID, algorithms: ["ES256"] });
+    if (typeof payload.sub !== "string" || !payload.sub) throw new Error("no subject");
+    return payload.sub;
+  } catch {
+    throw new HttpError(401, "Your sign-in has expired. Please sign in again.");
+  }
+}
+
 // Best-effort limiter. Serverless instances do not share memory, so this slows abuse rather than stopping it.
 const hits = new Map<string, number[]>();
-export function rateLimit(req: Request, key: string, max: number, windowMs: number) {
-  const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0]!.trim();
+export function rateLimit(req: Request, key: string, max: number, windowMs: number, who?: string) {
+  const ip = who ?? (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0]!.trim();
   const id = `${key}:${ip}`;
   const now = Date.now();
   const recent = (hits.get(id) ?? []).filter((t) => now - t < windowMs);

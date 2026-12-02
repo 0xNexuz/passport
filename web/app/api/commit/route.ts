@@ -3,7 +3,7 @@
 import { LAMPORTS_PER_SOL, Transaction } from "@solana/web3.js";
 import { DEFAULT_WINDOW, isPredictable, marketHash } from "@/lib/kalshi";
 import { commitIx, marketPda, predictionPda, registerIx } from "@/lib/program";
-import { HttpError, connection, fail, fetchMarket, oracle, parsePubkey, parseTicker, rateLimit } from "@/lib/server";
+import { HttpError, connection, fail, fetchMarket, oracle, parsePubkey, parseTicker, rateLimit, signedInUser } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -13,6 +13,12 @@ const MIN_ORACLE_BALANCE = 0.15 * LAMPORTS_PER_SOL;
 export async function POST(req: Request) {
   try {
     rateLimit(req, "commit", 8, 60_000);
+    // Each call costs the oracle rent, so only signed-in people may ask for one, with a cap per person.
+    const person = await signedInUser(req);
+    if (person) {
+      rateLimit(req, "commit-user", 6, 60_000, person);
+      rateLimit(req, "commit-user-day", 60, 24 * 3_600_000, person);
+    }
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") throw new HttpError(400, "Bad request.");
     const ticker = parseTicker(body.ticker);
@@ -27,7 +33,10 @@ export async function POST(req: Request) {
     if (!check.ok) throw new HttpError(409, `This market cannot be predicted right now (${check.reason}).`);
 
     const hash = marketHash(v.market);
-    const [existing, resolved, balance, latest] = await Promise.all([
+    // The slot goes into the attestation: the program refuses the commit if it lands more than ~30 seconds later,
+    // so a signed price cannot be held back until the market has moved.
+    const [attestedSlot, existing, resolved, balance, latest] = await Promise.all([
+      conn.getSlot("confirmed"),
       conn.getAccountInfo(predictionPda(user, hash)),
       conn.getAccountInfo(marketPda(hash)),
       conn.getBalance(signer.publicKey),
@@ -39,7 +48,7 @@ export async function POST(req: Request) {
 
     const tx = new Transaction({ feePayer: signer.publicKey, ...latest })
       .add(registerIx(signer.publicKey, hash, v.market.id))
-      .add(commitIx(user, signer.publicKey, hash, prob * 100, v.market.yesPriceBps!));
+      .add(commitIx(user, signer.publicKey, hash, prob * 100, v.market.yesPriceBps!, attestedSlot));
     tx.partialSign(signer);
 
     return Response.json({

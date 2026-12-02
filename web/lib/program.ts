@@ -24,14 +24,17 @@ function checkHash(hash: Uint8Array) {
   if (hash.length !== 32) throw new Error("market hash must be 32 bytes");
 }
 
-export function commitIx(user: PublicKey, oracle: PublicKey, hash: Uint8Array, probBps: number, priceBps: number) {
+/** `attestedSlot` is the slot at which the oracle read the price. The program rejects the commit if it lands more than 75 slots later. */
+export function commitIx(user: PublicKey, oracle: PublicKey, hash: Uint8Array, probBps: number, priceBps: number, attestedSlot: number) {
   checkHash(hash);
   for (const v of [probBps, priceBps]) {
     if (!Number.isInteger(v) || v < 0 || v > 65535) throw new Error("bps must be a u16 integer");
   }
-  const tail = Buffer.alloc(4);
+  if (!Number.isSafeInteger(attestedSlot) || attestedSlot < 0) throw new Error("attested slot must be a non-negative integer");
+  const tail = Buffer.alloc(12);
   tail.writeUInt16LE(probBps, 0);
   tail.writeUInt16LE(priceBps, 2);
+  tail.writeBigUInt64LE(BigInt(attestedSlot), 4);
   return new TransactionInstruction({
     programId: PROGRAM_ID,
     keys: [

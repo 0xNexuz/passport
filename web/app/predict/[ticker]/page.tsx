@@ -60,8 +60,9 @@ export default function Predict({ params }: { params: Promise<{ ticker: string }
     let offMin = 0;
     try {
       setBusy("Reading the market's price…");
+      const token = await me.token();
       const prepared = await api<{ transaction: string; marketPriceBps: number; serverTime?: number }>("/api/commit", {
-        method: "POST", headers: { "content-type": "application/json" },
+        method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ ticker: market!.ticker, prob, user: me.address }),
       });
       offMin = prepared.serverTime ? Math.round((Date.now() - prepared.serverTime) / 60_000) : 0;

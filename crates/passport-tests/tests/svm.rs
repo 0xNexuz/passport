@@ -4,7 +4,7 @@
 //! Run: `anchor build && cargo test -p passport-tests`
 
 use anchor_lang::{
-    prelude::Pubkey, solana_program::instruction::Instruction, system_program, AccountDeserialize,
+    prelude::{Clock, Pubkey}, solana_program::instruction::Instruction, system_program, AccountDeserialize,
     InstructionData, ToAccountMetas,
 };
 use litesvm::{types::FailedTransactionMetadata, LiteSVM};
@@ -27,6 +27,7 @@ const E_ALREADY_SCORED: u32 = 6005;
 const E_NOT_ORACLE: u32 = 6006;
 const E_NOT_ADMIN: u32 = 6008;
 const E_INVALID_TICKER: u32 = 6009;
+const E_STALE_ATTESTATION: u32 = 6010;
 // Anchor framework errors.
 const E_CONSTRAINT_SEEDS: u32 = 2006;
 const E_ACCOUNT_NOT_INITIALIZED: u32 = 3012;
@@ -148,7 +149,7 @@ fn register_ix(payer: &Pubkey, h: [u8; 32], ticker: &str) -> Instruction {
     }
 }
 
-fn commit_ix(user: &Pubkey, oracle: &Pubkey, h: [u8; 32], prob: u16, price: u16) -> Instruction {
+fn commit_ix(user: &Pubkey, oracle: &Pubkey, h: [u8; 32], prob: u16, price: u16, attested_slot: u64) -> Instruction {
     Instruction {
         program_id: passport::ID,
         accounts: passport::accounts::CommitPrediction {
@@ -165,6 +166,7 @@ fn commit_ix(user: &Pubkey, oracle: &Pubkey, h: [u8; 32], prob: u16, price: u16)
             market_hash: h,
             prob_bps: prob,
             market_price_bps: price,
+            attested_slot,
         }
         .data(),
     }
@@ -217,8 +219,17 @@ impl Env {
     fn user(&mut self) -> Keypair {
         funded(&mut self.svm)
     }
+    /// The cluster's current slot, as the oracle would read it when attesting a price.
+    fn slot(&self) -> u64 {
+        self.svm.get_sysvar::<Clock>().slot
+    }
     fn commit(&mut self, user: &Keypair, h: [u8; 32], prob: u16, price: u16) -> TxResult {
-        let ix = commit_ix(&user.pubkey(), &self.oracle.pubkey(), h, prob, price);
+        let slot = self.slot();
+        self.commit_attested_at(user, h, prob, price, slot)
+    }
+    /// A commit whose price attestation carries the given slot, sent now.
+    fn commit_attested_at(&mut self, user: &Keypair, h: [u8; 32], prob: u16, price: u16, attested_slot: u64) -> TxResult {
+        let ix = commit_ix(&user.pubkey(), &self.oracle.pubkey(), h, prob, price, attested_slot);
         send(&mut self.svm, ix, &self.oracle, &[&self.oracle, user])
     }
     fn resolve(&mut self, h: [u8; 32], outcome: u8) -> TxResult {
@@ -422,7 +433,7 @@ fn print_instruction_encodings() {
             .collect();
         println!("IX {name} {hex} {}", metas.join(","));
     };
-    dump("commit", commit_ix(&user, &oracle, h, 6_300, 4_200));
+    dump("commit", commit_ix(&user, &oracle, h, 6_300, 4_200, 123_456_789));
     dump("resolve", resolve_ix(&oracle, h, 2));
     dump("score", score_ix(&user, h));
     let t = "KXWMTCC-26DEC05-T99";
@@ -476,7 +487,7 @@ fn register_and_commit_fit_in_one_transaction() {
     let h = ticker_hash(ticker);
     let oracle = env.oracle.insecure_clone();
     env.svm.expire_blockhash();
-    let ixs = [register_ix(&oracle.pubkey(), h, ticker), commit_ix(&user.pubkey(), &oracle.pubkey(), h, 4_000, 5_050)];
+    let ixs = [register_ix(&oracle.pubkey(), h, ticker), commit_ix(&user.pubkey(), &oracle.pubkey(), h, 4_000, 5_050, env.slot())];
     let msg = Message::new(&ixs, Some(&oracle.pubkey()));
     let tx = Transaction::new(&[&oracle, &user], msg, env.svm.latest_blockhash());
     env.svm.send_transaction(tx).expect("register + commit");
@@ -492,10 +503,10 @@ fn commit_requires_the_real_oracle() {
     let user = env.user();
     let fake = env.user();
     // A self-appointed "oracle" signs and pays: must be rejected.
-    let ix = commit_ix(&user.pubkey(), &fake.pubkey(), hash(1), 7_000, 5_000);
+    let ix = commit_ix(&user.pubkey(), &fake.pubkey(), hash(1), 7_000, 5_000, env.slot());
     assert_custom(send(&mut env.svm, ix, &fake, &[&fake, &user]), E_NOT_ORACLE);
     // The user acting as their own oracle: must be rejected.
-    let ix = commit_ix(&user.pubkey(), &user.pubkey(), hash(1), 7_000, 5_000);
+    let ix = commit_ix(&user.pubkey(), &user.pubkey(), hash(1), 7_000, 5_000, env.slot());
     assert_custom(send(&mut env.svm, ix, &user, &[&user]), E_NOT_ORACLE);
 }
 
@@ -505,7 +516,7 @@ fn commit_requires_the_users_signature() {
     let victim = env.user();
     // The oracle alone tries to commit on a user's behalf: the user is marked as a signer,
     // so the transaction cannot even be signed without their key.
-    let mut ix = commit_ix(&victim.pubkey(), &env.oracle.pubkey(), hash(1), 7_000, 5_000);
+    let mut ix = commit_ix(&victim.pubkey(), &env.oracle.pubkey(), hash(1), 7_000, 5_000, env.slot());
     for meta in ix.accounts.iter_mut() {
         if meta.pubkey == victim.pubkey() {
             meta.is_signer = false;
@@ -514,6 +525,36 @@ fn commit_requires_the_users_signature() {
     let oracle = env.oracle.insecure_clone();
     assert!(send(&mut env.svm, ix, &oracle, &[&oracle]).is_err());
     assert!(env.svm.get_account(&pred_pda(&victim.pubkey(), &hash(1))).is_none());
+}
+
+/// The "pick the better price" attack: hold a signed price, wait for the market to move, then send it.
+#[test]
+fn commit_rejects_a_stale_price_attestation() {
+    let mut env = Env::new();
+    let user = env.user();
+    let attested = env.slot();
+    let max = passport::MAX_ATTESTATION_AGE_SLOTS;
+
+    // One slot past the limit: refused, and nothing is recorded.
+    env.svm.warp_to_slot(attested + max + 1);
+    assert_custom(env.commit_attested_at(&user, hash(1), 7_000, 5_000, attested), E_STALE_ATTESTATION);
+    assert!(env.svm.get_account(&pred_pda(&user.pubkey(), &hash(1))).is_none());
+
+    // Exactly at the limit: accepted.
+    let now = env.slot();
+    env.commit_attested_at(&user, hash(2), 7_000, 5_000, now - max).expect("attestation at the age limit");
+
+    // A fresh attestation still works after the clock has moved on.
+    env.commit(&user, hash(3), 7_000, 5_000).expect("fresh attestation");
+}
+
+#[test]
+fn commit_rejects_an_attestation_from_the_future() {
+    let mut env = Env::new();
+    let user = env.user();
+    let now = env.slot();
+    assert_custom(env.commit_attested_at(&user, hash(1), 7_000, 5_000, now + 1), E_STALE_ATTESTATION);
+    assert_custom(env.commit_attested_at(&user, hash(1), 7_000, 5_000, u64::MAX), E_STALE_ATTESTATION);
 }
 
 #[test]
@@ -558,7 +599,7 @@ fn commit_rejects_a_substituted_market_result_account() {
     let (resolved, open) = (hash(1), hash(2));
     env.resolve(resolved, YES).expect("resolve");
     // Predict the resolved market while pointing at the open market's (empty) result account.
-    let mut ix = commit_ix(&user.pubkey(), &env.oracle.pubkey(), resolved, 9_900, 5_000);
+    let mut ix = commit_ix(&user.pubkey(), &env.oracle.pubkey(), resolved, 9_900, 5_000, env.slot());
     for meta in ix.accounts.iter_mut() {
         if meta.pubkey == market_pda(&resolved) {
             meta.pubkey = market_pda(&open);

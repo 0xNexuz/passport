@@ -12,7 +12,7 @@ const toB64 = (bytes: Uint8Array) => {
 
 /** The signed-in forecaster: their Solana address and a way to sign a server-built transaction. */
 export function useForecaster() {
-  const { ready, authenticated, login, logout } = usePrivy();
+  const { ready, authenticated, login, logout, getAccessToken } = usePrivy();
   const { wallets } = useWallets();
   const { signTransaction } = useSignTransaction();
   const wallet = authenticated ? (wallets[0] ?? null) : null;
@@ -23,6 +23,8 @@ export function useForecaster() {
     login,
     logout,
     address: wallet?.address ?? null,
+    /** A short-lived token proving who is signed in, for the server. Null when signed out. */
+    token: () => getAccessToken().catch(() => null),
     /** Adds the user's signature to a base64 transaction and returns it as base64. Nothing is sent. */
     sign: async (transactionB64: string) => {
       if (!wallet) throw new Error("Your wallet is not ready yet. Please wait a moment and try again.");
