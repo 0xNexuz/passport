@@ -12,6 +12,10 @@ against that price. Your passport shows whether you beat the market.
 
 **Try it: [fcpst.vercel.app](https://fcpst.vercel.app)** · Solana devnet · no real money
 
+**Watch the demo (2:30): [youtu.be/HS18qLc7tgs](https://youtu.be/HS18qLc7tgs)**
+
+<p align="center"><a href="https://youtu.be/HS18qLc7tgs"><img src="docs/img/demo.jpg" alt="Demo video: a call being stamped live with a Phantom wallet" width="860"></a></p>
+
 <p align="center"><a href="https://fcpst.vercel.app"><img src="docs/img/home.jpg" alt="Forecaster Passport home page with open markets" width="860"></a></p>
 
 Built for the [Solana Perps & Prediction Markets hackathon](https://hackathons.solana.com).
@@ -285,7 +289,8 @@ Submissions close 8 December 2026, 22:00 Lagos time.
 | Done | Full flow through the web app with real testers |
 | Done | Share card for a passport |
 | P0 | At least one passport with 10 resolved calls |
-| P0 | Demo video and technical walkthrough |
+| Done | Demo video |
+| P1 | Technical walkthrough |
 | P1 | Try a wallet left on mainnet |
 | P2 | `getTier(wallet)` helper for other apps |
 
