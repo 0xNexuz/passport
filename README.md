@@ -14,6 +14,8 @@ against that price. Your passport shows whether you beat the market.
 
 **Watch the demo (2:30): [youtu.be/HS18qLc7tgs](https://youtu.be/HS18qLc7tgs)**
 
+**Technical walkthrough (2:00): [youtu.be/dyMDspqaH4s](https://youtu.be/dyMDspqaH4s)**
+
 <p align="center"><a href="https://youtu.be/HS18qLc7tgs"><img src="docs/img/demo.jpg" alt="Demo video: a call being stamped live with a Phantom wallet" width="860"></a></p>
 
 <p align="center"><a href="https://fcpst.vercel.app"><img src="docs/img/home.jpg" alt="Forecaster Passport home page with open markets" width="860"></a></p>
@@ -290,7 +292,7 @@ Submissions close 8 December 2026, 22:00 Lagos time.
 | Done | Share card for a passport |
 | P0 | At least one passport with 10 resolved calls |
 | Done | Demo video |
-| P1 | Technical walkthrough |
+| Done | Technical walkthrough |
 | P1 | Try a wallet left on mainnet |
 | P2 | `getTier(wallet)` helper for other apps |
 
