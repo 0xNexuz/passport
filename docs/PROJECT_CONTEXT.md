@@ -116,3 +116,4 @@ Integration status: DFlow UNVERIFIED; Solana deployment PLANNED.
 2. Apply go/no-go (≥10 usable markets closing within 48h; clear yes/no result; toolchain builds hello-world)
 3. Align anchor-lang to his CLI version, `anchor keys sync`, adversarial program tests, deploy to devnet (needs his go-ahead)
 4. Get GitHub repo name + push authorization
+- 2026-12-03 12:40 (Lagos): README now has app screenshots (real app, live data snapshot) and a named-testers section in `docs/img`; stale status and counts corrected (11 passports, 34 calls, 3 scored). A 2:30 narrated demo video was made (real screens plus the testers film, Speko voice); it is with the owner for review and is NOT in the repo or submitted. It shows no live sign-in or stamping click-through. UNVERIFIED: narration audio was not listened to by the agent.
