@@ -129,11 +129,11 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Operator CLI (`scripts/cli.ts`) | Real, used on devnet | Listed live markets and committed the five predictions above |
 | Client encoding (`scripts/lib.ts`) | Real, cross-checked | Instruction bytes and account lists match the Rust client exactly |
 | Tier thresholds | Simulated | Monte Carlo only, see [`docs/calibration.txt`](docs/calibration.txt). Not real-market evidence |
-| Resolve and score on devnet | Not yet exercised | Code and simulator tests exist. Waiting for the first market to finalize |
+| Resolve and score on devnet | Real, on devnet | Two markets resolved and scored overnight on 3 Dec; passport `BRQN…tbc9` shows them |
 | Automatic resolving (app, `web/lib/settle.ts`) | Real, on devnet | Opening a passport or the board checks finished markets on Kalshi and records finalized results and scores with the oracle key. First real results recorded overnight on 3 Dec: passport `BRQN…tbc9` shows 2 calls scored (skill −7.3%) with no manual step |
 | Backup resolver (`.github/workflows/resolver.yml`) | Works when started by hand | The same job as a GitHub workflow. Two manual runs succeeded; its 15-minute schedule has not fired once, so it is not relied on |
-| Web app (`web/`): markets, predict, passport, leaderboard | Live at [fcpst.vercel.app](https://fcpst.vercel.app) | Live markets and on-chain passports load. Committing a call through the app has not been exercised yet |
-| Sign-in with email or wallet (Privy) | Built, exercised | Types check against the SDK. No real sign-in has been tested yet |
+| Web app (`web/`): markets, how it works, predict, passport, leaderboard | Live at [fcpst.vercel.app](https://fcpst.vercel.app) | Used by real testers: 9 passports and 30 calls on 3 Dec. 22 tests run the built app against stand-in Solana and Kalshi services on every push (`web/tests`): what it offers, what it signs, what it refuses to broadcast, when it records a result, the sign-in check and the share card |
+| Sign-in with email or wallet (Privy) | Real for email; wallet sign-in untested | Calls have been stamped through email sign-in. The server checks the sign-in before handing out a call to sign. Nobody has yet tried signing in with Phantom or Solflare |
 | Share card image | Built | `/api/card` draws a passport picture from on-chain numbers; used for link previews, Save image and Share. Checked locally against stand-in data, not yet with a real phone share sheet |
 | Real-money trading step | Not built | Not part of the current scope |
 
@@ -200,7 +200,10 @@ Requirements: Rust, Solana CLI 3.1, Anchor CLI 1.1.2, Node 22 or newer, pnpm, cu
 cargo test -p passport-math
 
 # Program tests (build first: they load the compiled program)
-anchor build && cargo test -p passport-tests
+cargo build-sbf --manifest-path programs/passport/Cargo.toml --arch v3 && cargo test -p passport-tests
+
+# Web app tests (they run the built app against stand-in services; no network needed)
+cd web && npm ci && npm run build && npm test && cd ..
 
 # Market adapter
 cd packages/markets && pnpm install && pnpm test && cd ../..
