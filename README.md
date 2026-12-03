@@ -10,15 +10,54 @@ Predict real prediction markets for free. Every call is written to Solana next t
 own price at that moment, and it can never be edited. When the market resolves, you are scored
 against that price. Your passport shows whether you beat the market.
 
+**Try it: [fcpst.vercel.app](https://fcpst.vercel.app)** · Solana devnet · no real money
+
+<p align="center"><a href="https://fcpst.vercel.app"><img src="docs/img/home.jpg" alt="Forecaster Passport home page with open markets" width="860"></a></p>
+
 Built for the [Solana Perps & Prediction Markets hackathon](https://hackathons.solana.com).
 All work in this repository started on 1 December 2026.
 
-> **Status on 2 December 2026:** the Solana program is live on devnet and five real predictions
-> are on-chain. No market has resolved yet, so nothing has been scored on-chain. The web app is
-> designed but not built. See [What is real today](#what-is-real-today).
+> **Status on 3 December 2026:** the program and the web app are live on devnet. 11 passports have
+> made 34 calls, and the first 3 calls have been scored on-chain with no manual step. Nobody has
+> the 10 resolved calls needed for a tier yet. See [What is real today](#what-is-real-today).
+
+## A look at the app
+
+Every picture here is the real app showing live devnet and Kalshi data from 3 December 2026.
+
+| Say your number | Your passport |
+|---|---|
+| <img src="docs/img/predict.jpg" alt="Prediction screen: you say 57%, the market says 56.5%"> | <img src="docs/img/passport.jpg" alt="A passport with five calls, three scored"> |
+| Pick a market, drag to the chance you believe, and see what you gain or lose against the market's price before you stamp. | Each call sits next to the price it was made against. This one has 3 scored calls and the market is ahead, at −6.3%. |
+
+| The board | How scoring works |
+|---|---|
+| <img src="docs/img/board.jpg" alt="The board, with nobody ranked yet"> | <img src="docs/img/how.jpg" alt="The How it works page"> |
+| Ranked by skill against the market. Nobody appears until 10 of their calls have resolved. | A plain-language page with a calculator you can try. |
+
+## What testers said
+
+Six people outside the project tried it on 2 and 3 December and agreed to be named.
+
+<p align="center"><a href="https://fcpst.vercel.app/testers.mp4"><img src="docs/img/testers.jpg" alt="Six testers and what they said" width="860"></a></p>
+
+| Tester | In their words |
+|---|---|
+| Praise, [@Praise_prodigy](https://x.com/Praise_prodigy) | "you cooked bro" |
+| Kelly, [@Kellycryptos](https://x.com/Kellycryptos) | "niceee" |
+| Top Boy, [@TimiofNursing_](https://x.com/TimiofNursing_) | "straightforward" |
+| Mate, [@wallstreetship](https://x.com/wallstreetship) | "this is really sick" |
+| Big P, [@princesunk](https://x.com/princesunk) | "As a new user I understood most of this." |
+| Mojeeb Titilayo, [@MojeebMotion](https://x.com/MojeebMotion) | Tested it on a tablet and sent a list of fixes |
+
+What changed because of them: markets are grouped into sections, scoring has its own page, the
+layout holds up on phones and tablets, and the creature's eyes follow the pointer. The 37-second
+testers film is [here](https://fcpst.vercel.app/testers.mp4).
 
 ## Contents
 
+- [A look at the app](#a-look-at-the-app)
+- [What testers said](#what-testers-said)
 - [The problem](#the-problem)
 - [How it works](#how-it-works)
 - [How scoring works](#how-scoring-works)
@@ -129,10 +168,10 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Operator CLI (`scripts/cli.ts`) | Real, used on devnet | Listed live markets and committed the five predictions above |
 | Client encoding (`scripts/lib.ts`) | Real, cross-checked | Instruction bytes and account lists match the Rust client exactly |
 | Tier thresholds | Simulated | Monte Carlo only, not real-market evidence. At the production setting (30 resolved calls) see [`docs/calibration.txt`](docs/calibration.txt). At the devnet demo setting (10 calls) see [`docs/calibration-demo.txt`](docs/calibration-demo.txt): a forecaster with no information who adds noise to the market's price still reaches some tier about 30% of the time, against about 56% for one with real information. **A tier after 10 calls is weak evidence**, and the app labels the board "early results" for that reason |
-| Resolve and score on devnet | Real, on devnet | Two markets resolved and scored overnight on 3 Dec; passport `BRQN…tbc9` shows them |
-| Automatic resolving (app, `web/lib/settle.ts`) | Real, on devnet | Opening a passport or the board checks finished markets on Kalshi and records finalized results and scores with the oracle key. First real results recorded overnight on 3 Dec: passport `BRQN…tbc9` shows 2 calls scored (skill −7.3%) with no manual step |
+| Resolve and score on devnet | Real, on devnet | Three markets resolved and scored on 3 Dec; passport `BRQN…tbc9` shows them |
+| Automatic resolving (app, `web/lib/settle.ts`) | Real, on devnet | Opening a passport or the board checks finished markets on Kalshi and records finalized results and scores with the oracle key. First real results recorded overnight on 3 Dec: passport `BRQN…tbc9` shows 3 calls scored (skill −6.3%) with no manual step |
 | Backup resolver (`.github/workflows/resolver.yml`) | Works when started by hand | The same job as a GitHub workflow. Two manual runs succeeded; its 15-minute schedule has not fired once, so it is not relied on |
-| Web app (`web/`): markets, how it works, predict, passport, leaderboard | Live at [fcpst.vercel.app](https://fcpst.vercel.app) | Used by real testers: 9 passports and 30 calls on 3 Dec. 22 tests run the built app against stand-in Solana and Kalshi services on every push (`web/tests`): what it offers, what it signs, what it refuses to broadcast, when it records a result, the sign-in check and the share card |
+| Web app (`web/`): markets, how it works, predict, passport, leaderboard | Live at [fcpst.vercel.app](https://fcpst.vercel.app) | Used by real testers: 11 passports and 34 calls on 3 Dec. 22 tests run the built app against stand-in Solana and Kalshi services on every push (`web/tests`): what it offers, what it signs, what it refuses to broadcast, when it records a result, the sign-in check and the share card |
 | Sign-in with email or wallet (Privy) | Real, both exercised | Calls have been stamped through email sign-in and through Phantom ([Phantom call](https://explorer.solana.com/tx/RvXEC9UkNFqtnEMsyMoh5fU6GVjacio8jSDrf83b8igxcCdtonFz75cFRB83YCC3b25QZxyNznSNw8CMU5EASA1?cluster=devnet), wallet in Testnet Mode). The server checks the sign-in before handing out a call to sign. A wallet left on mainnet, and Solflare, are not yet tried |
 | Share card image | Built | `/api/card` draws a passport picture from on-chain numbers; used for link previews, Save image and Share. Checked locally against stand-in data, not yet with a real phone share sheet |
 | Real-money trading step | Not built | Not part of the current scope |
@@ -242,11 +281,12 @@ Submissions close 8 December 2026, 22:00 Lagos time.
 
 | Priority | Item |
 |---|---|
-| P0 | First market resolved and scored on devnet, with transaction links here |
-| P0 | Run the full flow through the web app with real testers |
-| P0 | Real testers, and at least one passport with 10 resolved calls |
-| P0 | Pitch video and technical walkthrough |
+| Done | First markets resolved and scored on devnet |
+| Done | Full flow through the web app with real testers |
 | Done | Share card for a passport |
+| P0 | At least one passport with 10 resolved calls |
+| P0 | Demo video and technical walkthrough |
+| P1 | Try a wallet left on mainnet, and Solflare |
 | P2 | `getTier(wallet)` helper for other apps |
 
 ## Open-source components
