@@ -81,7 +81,10 @@ export default function Predict({ params }: { params: Promise<{ ticker: string }
       const atWallet = busyRef.current === "Waiting for your signature…";
       setError(
         /privy-request-expiry|request has expired/i.test(msg) ? expired(offMin)
-          : atWallet && /reject|denied|cancel|declin/i.test(msg) ? "You closed the wallet request, so nothing was stamped. Tap the button to try again."
+          : atWallet && /reject|denied|cancel|declin/i.test(msg)
+            ? me.external
+              ? "Your wallet did not approve the call, so nothing was stamped. If the wallet showed a network warning you could not get past, turn on Testnet Mode in the wallet and sign in again, or sign in with email instead."
+              : "You closed the request, so nothing was stamped. Tap the button to try again."
           : atWallet ? `Your wallet did not sign the call, so nothing was stamped. It said: "${msg.slice(0, 200)}". If this keeps happening, sign in with email instead.`
           : msg,
       );

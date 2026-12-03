@@ -25,7 +25,7 @@ export function Nav() {
       {!ready ? (
         <span className="btn dark navcta" aria-busy="true">Loading…</span>
       ) : authenticated ? (
-        <button type="button" className="btn ghost navcta" onClick={logout} title="Sign out">{address ? short(address) : "Signed in"}<span className="hide-s"> · Sign out</span><span className="show-s" aria-hidden="true"> ⏻</span></button>
+        <button type="button" className="btn ghost navcta" onClick={logout} title={address ? `Signed in as ${address}` : undefined}><span className="hide-s">{address ? short(address) : "Signed in"} · </span>Sign out</button>
       ) : (
         <button type="button" className="btn dark navcta" onClick={login}>Get your passport</button>
       )}

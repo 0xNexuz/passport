@@ -10,14 +10,40 @@ interface MarketCard { ticker: string; question: string; context: string | null;
 const STAMPS = [["FREE ENTRY", "#C4291C", -3], ["SCORED VS MARKET", "#3D4FC4", 2], ["NO EDITS · EVER", "#1F6B3A", -2], ["REAL MARKETS", "#6B3FA0", 3], ["ON SOLANA", "#17150F", -1]] as const;
 const LAST = "More markets";
 
+// What early testers said, in their own words, as shown in the testers film (public/testers.mp4).
+const TESTERS = [
+  { quote: "you cooked bro", name: "Praise", handle: "Praise_prodigy", tint: "#B4DDBE" },
+  { quote: "niceee", name: "Kelly", handle: "Kellycryptos", tint: "#F8B79A" },
+  { quote: "straightforward", name: "Top Boy", handle: "TimiofNursing_", tint: "#A6E0E4" },
+  { quote: "this is really sick", name: "Mate", handle: "wallstreetship", tint: "#D3BBF0" },
+  { quote: "As a new user I understood most of this.", name: "Big P", handle: "princesunk", tint: "#F9E596" },
+  { quote: null, note: "Tested it on a tablet and sent us a list of fixes.", name: "Mojeeb Titilayo", handle: "MojeebMotion", tint: "#B9C2FA" },
+] as const;
+
+const FAQ: Array<[string, string]> = [
+  ["Does it cost anything?", "No. There is nothing to deposit and no real money at stake. It is practice, running on Solana's test network."],
+  ["Do I need a crypto wallet?", "No. Sign in with an email and a wallet is made for you in the background. If you already use Phantom or Solflare, you can sign in with that instead."],
+  ["How am I scored?", "Against the market. Each call is compared with the market's own price at the moment you made it. Closer to what happened than the market was means you gain; copying the market scores exactly zero."],
+  ["Can I change or delete a call?", "No. One call per market, and it is permanent. That is what makes a passport worth trusting."],
+  ["When do I get a tier?", "After 10 of your calls have resolved. Before that your score still shows, but you are not ranked, because a handful of results is mostly luck."],
+];
+
 export default function Home() {
   const [markets, setMarkets] = useState<MarketCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [only, setOnly] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
+  const [counts, setCounts] = useState<{ passports: number; calls: number } | null>(null);
 
   useEffect(() => {
     api<{ markets: MarketCard[]; staleSince?: number }>("/api/markets").then((d) => { setMarkets(d.markets); setStale(!!d.staleSince); }).catch((e) => setError(e.message));
+  }, []);
+
+  // Live numbers for the testers section, straight from the chain. If they cannot be read, the line simply omits them.
+  useEffect(() => {
+    api<{ passports: number; ranked: Array<{ calls: number }>; warming: Array<{ calls: number }> }>("/api/board")
+      .then((b) => setCounts({ passports: b.passports, calls: [...b.ranked, ...b.warming].reduce((n, r) => n + r.calls, 0) }))
+      .catch(() => null);
   }, []);
 
   // Sections, biggest first, with the catch-all last. Inside a section: soonest first, and one match's questions together.
@@ -83,6 +109,38 @@ export default function Home() {
             </div>
           </section>
         ))}
+      </section>
+
+      <section className="section" aria-labelledby="said">
+        <div className="mono">Early testers{counts ? ` · ${counts.passports} passports · ${counts.calls} calls stamped so far` : ""}</div>
+        <h2 id="said" className="display">We said prove it. <em>They did.</em></h2>
+        <div className="proof">
+          <video className="film" controls playsInline preload="none" poster="/testers-poster.jpg" aria-label="A short film of what early testers said">
+            <source src="/testers.mp4" type="video/mp4" />
+          </video>
+          <div className="quotes">
+            {TESTERS.map((t) => (
+              <figure key={t.handle} className="quote" style={{ background: t.tint }}>
+                <blockquote className="serif">{t.quote ? <>&ldquo;{t.quote}&rdquo;</> : t.note}</blockquote>
+                <figcaption><strong>{t.name}</strong> <span className="mono">@{t.handle} on X</span></figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="faq">
+        <div className="mono">Quick answers</div>
+        <h2 id="faq" className="display">Before you <em>make a call</em></h2>
+        <div className="faq">
+          {FAQ.map(([q, a]) => (
+            <details key={q}>
+              <summary><span className="serif">{q}</span><span className="go" aria-hidden="true">+</span></summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </div>
+        <p className="muted" style={{ marginTop: 14 }}>More on the score, the bar and the tiers on the <Link href="/how">How it works</Link> page.</p>
       </section>
 
       <section className="peek">
