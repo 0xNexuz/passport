@@ -1,7 +1,7 @@
 "use client";
 
 import { useLogin } from "@privy-io/react-auth";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 const report = (data: Record<string, unknown>) => {
   try {
@@ -10,9 +10,8 @@ const report = (data: Record<string, unknown>) => {
 };
 
 /**
- * Makes sign-in failures visible. When the wallet service refuses a sign-in step, the reason it gives is sent to the
- * server log and the failure code is shown on the page, instead of only a generic "could not log in".
- * Only refusals are reported. Successful responses (which carry session tokens) are never read.
+ * Shows the failure code when a sign-in does not finish, and reports it. The details (what the wallet service
+ * or the wallet itself said) are collected by the small script in app/layout.tsx, which has to load first.
  */
 export function Diagnostics() {
   const [code, setCode] = useState<string | null>(null);
@@ -25,24 +24,6 @@ export function Diagnostics() {
     },
     onComplete: () => setCode(null),
   });
-
-  useEffect(() => {
-    const original = window.fetch;
-    window.fetch = async (...args: Parameters<typeof fetch>) => {
-      const res = await original(...args);
-      try {
-        const url = typeof args[0] === "string" ? args[0] : args[0] instanceof URL ? args[0].href : args[0].url;
-        if (!res.ok && /auth\.privy\.io\/api\/v1\/(siws|passwordless|sessions|wallets)/.test(url)) {
-          const sent = typeof args[1]?.body === "string" ? args[1].body : "";
-          let message: string | undefined;
-          try { message = JSON.parse(sent).message; } catch { /* no readable request body */ }
-          void res.clone().text().then((body) => report({ kind: "privy-refused", path: new URL(url).pathname, status: res.status, body, message }));
-        }
-      } catch { /* never interfere with the request itself */ }
-      return res;
-    };
-    return () => { window.fetch = original; };
-  }, []);
 
   if (!code) return null;
   return (
