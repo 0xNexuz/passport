@@ -130,7 +130,7 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Client encoding (`scripts/lib.ts`) | Real, cross-checked | Instruction bytes and account lists match the Rust client exactly |
 | Tier thresholds | Simulated | Monte Carlo only, see [`docs/calibration.txt`](docs/calibration.txt). Not real-market evidence |
 | Resolve and score on devnet | Not yet exercised | Code and simulator tests exist. Waiting for the first market to finalize |
-| Automatic resolving (app, `web/lib/settle.ts`) | Built, not yet proven on devnet | Opening a passport or the board checks finished markets on Kalshi and records finalized results and scores with the oracle key. Tested against stand-in services only; no market has been final yet |
+| Automatic resolving (app, `web/lib/settle.ts`) | Real, on devnet | Opening a passport or the board checks finished markets on Kalshi and records finalized results and scores with the oracle key. First real results recorded overnight on 3 Dec: passport `BRQN…tbc9` shows 2 calls scored (skill −7.3%) with no manual step |
 | Backup resolver (`.github/workflows/resolver.yml`) | Works when started by hand | The same job as a GitHub workflow. Two manual runs succeeded; its 15-minute schedule has not fired once, so it is not relied on |
 | Web app (`web/`): markets, predict, passport, leaderboard | Live at [fcpst.vercel.app](https://fcpst.vercel.app) | Live markets and on-chain passports load. Committing a call through the app has not been exercised yet |
 | Sign-in with email or wallet (Privy) | Built, not yet exercised | Types check against the SDK. No real sign-in has been tested yet |

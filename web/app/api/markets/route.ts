@@ -16,14 +16,23 @@ export async function GET() {
     const ok = all
       .filter((v) => !seen.has(v.market.id) && !!seen.add(v.market.id) && isPredictable(v.market, window).ok)
       .sort((a, b) => (b.market.volumeFp ?? 0) - (a.market.volumeFp ?? 0));
+    // At most three questions per event (the busiest ones), so one event with a dozen thresholds cannot fill the page.
+    const perEvent = new Map<string, number>();
+    const varied = ok.filter((v) => {
+      const event = v.market.id.split("-").slice(0, -1).join("-");
+      const n = (perEvent.get(event) ?? 0) + 1;
+      perEvent.set(event, n);
+      return n <= 3;
+    });
     // Quick-result markets first, then the later ones.
-    const list = [...ok.filter((v) => v.market.endsAtMs <= cut).slice(0, 36), ...ok.filter((v) => v.market.endsAtMs > cut).slice(0, 18)]
+    const list = [...varied.filter((v) => v.market.endsAtMs <= cut).slice(0, 40), ...varied.filter((v) => v.market.endsAtMs > cut).slice(0, 24)]
       .map((v) => ({
         ticker: v.market.id,
         question: v.question,
         context: v.context,
         yesLabel: v.yesLabel,
         category: v.category,
+        group: v.group,
         yesPriceBps: v.market.yesPriceBps,
         endsAt: v.market.endsAtMs,
       }));

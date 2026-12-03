@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   openGraph: { title: "Forecaster Passport", description: DESCRIPTION, siteName: "Forecaster Passport", type: "website", images: [{ url: "/api/card", width: 1200, height: 630, alt: "Forecaster Passport" }] },
   twitter: { card: "summary_large_image", title: "Forecaster Passport", description: DESCRIPTION, images: ["/api/card"] },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#F6F3EC" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#F6F3EC" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
