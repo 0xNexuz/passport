@@ -108,7 +108,7 @@ export async function GET(req: Request) {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
               <div style={{ display: "flex", gap: 26 }}>
                 <Field label="CALLS MADE" value={String(s.calls)} />
-                <Field label="RESOLVED" value={`${s.nScored} of ${s.minScored} needed`} />
+                <Field label="RESOLVED" value={s.nScored >= s.minScored ? String(s.nScored) : `${s.nScored} of ${s.minScored} needed`} />
                 <Field label="TIER" value={TIERS[s.tier] ?? "Unranked"} />
               </div>
               <div style={{ display: "flex", flexShrink: 0, fontFamily: "Mono", fontWeight: 700, fontSize: 20, color: INK }}>fcpst.vercel.app</div>

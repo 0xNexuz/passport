@@ -7,7 +7,7 @@ import { TIERS } from "./creatures";
 import { api, day, pct, short, signedPct } from "./format";
 
 interface Entry { ticker: string | null; question: string; endsAt: number | null; probBps: number; marketPriceBps: number; committedAt: number; outcome: "yes" | "no" | null; scored: boolean }
-interface PassportData { address: string; exists: boolean; nScored: number; skillBps: number; tier: number; minScored: number; entries: Entry[] }
+interface PassportData { tierBps: [number, number, number]; address: string; exists: boolean; nScored: number; skillBps: number; tier: number; minScored: number; entries: Entry[] }
 
 const INKS = ["#C4291C", "#3D4FC4", "#1F6B3A", "#6B3FA0", "#17150F"];
 const TILTS = [-3, 2, 1.5, -2, 2.5];
@@ -83,7 +83,7 @@ export function PassportView({ address, mine, sharedKind = null }: { address: st
     <>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 28 }}>
         <div className="mono">{mine ? "Your passport" : `Passport of ${short(address)}`}</div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div className="pass-actions" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <Link href="/" className="btn ghost">Make {mine ? "another" : "your own"} call</Link>
           <a className="btn ghost" href={`${cardUrl}&dl=1`} download="forecaster-passport.png">Save image</a>
           <button type="button" className="btn dark" onClick={share}>{copied ? "Link copied" : "Share this passport"}</button>
@@ -104,7 +104,7 @@ export function PassportView({ address, mine, sharedKind = null }: { address: st
                 <div className="field"><div className="mono">Calls made</div><div className="ink">{data.entries.length}</div></div>
                 <div className="field"><div className="mono">Waiting</div><div className="ink">{waiting}</div></div>
                 <div className="field"><div className="mono">Tier</div><div className="ink">{TIERS[data.tier] ?? "Unranked"}</div></div>
-                <div className="field"><div className="mono">Resolved</div><div className="ink">{data.nScored} of {data.minScored} needed</div></div>
+                <div className="field"><div className="mono">Resolved</div><div className="ink">{data.nScored >= data.minScored ? data.nScored : `${data.nScored} of ${data.minScored} needed`}</div></div>
               </div>
             </div>
           </div>
@@ -121,6 +121,9 @@ export function PassportView({ address, mine, sharedKind = null }: { address: st
             </div>
             <div className="meter">{data.nScored > 0 ? <i style={{ background: up ? "var(--green)" : "var(--red)", left: up ? "50%" : `${50 - skillW}%`, width: `${skillW}%`, transformOrigin: up ? "left" : "right" }} /> : null}</div>
             <div className="mono" style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 10 }}><span>Market beats you</span><span>Even</span><span>You beat market</span></div>
+            <p className="muted" style={{ margin: "10px 0 0", fontSize: 13, lineHeight: 1.45 }}>
+              The line in the middle is the market. Tiers start after {data.minScored} resolved calls: Tier 1 from {signedPct(data.tierBps[0])}, Tier 2 from {signedPct(data.tierBps[1])}, Tier 3 from {signedPct(data.tierBps[2])}. <Link href="/how#scoring">How scoring works</Link>
+            </p>
           </div>
           <div className="mrz" aria-hidden="true">P&lt;FORECASTER&lt;&lt;{address.slice(0, 20).toUpperCase()}&lt;&lt;&lt;&lt;&lt;&lt;<br />DEVNET&lt;&lt;{String(data.entries.length).padStart(3, "0")}&lt;CALLS&lt;&lt;{String(data.nScored).padStart(3, "0")}&lt;SCORED&lt;&lt;&lt;</div>
         </section>

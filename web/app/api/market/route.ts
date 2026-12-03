@@ -15,6 +15,7 @@ export async function GET(req: Request) {
       yesLabel: v.yesLabel,
       rule: v.rule,
       category: v.category,
+      group: v.group,
       yesPriceBps: v.market.yesPriceBps,
       endsAt: v.market.endsAtMs,
       predictable: check.ok,

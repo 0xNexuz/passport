@@ -76,21 +76,53 @@ export interface MarketView {
   category: string;
   /** The match or event the question is about, when the question alone does not say ("Draw 0-0?"). */
   context: string | null;
+  /** The section this market is listed under ("Soccer", "Politics", ...). */
+  group: string;
+}
+
+// Sections for the market list. Kalshi does not put a topic on each market, so this reads the series code
+// (the ticker's first part) and, for sports, the wording of the rule. Anything unrecognised lands in "More markets".
+const BY_RULE: Array<[RegExp, string]> = [
+  [/\bsoccer\b/i, "Soccer"], [/\bcricket\b/i, "Cricket"], [/\bbasketball\b/i, "Basketball"], [/\bfootball\b/i, "American football"],
+  [/\bhockey\b/i, "Ice hockey"], [/\bbaseball\b/i, "Baseball"], [/\btennis\b/i, "Tennis"], [/\bgolf\b/i, "Golf"],
+  [/\b(ufc|mma|boxing|bout)\b/i, "Combat sports"], [/\b(esports?|counter-strike|valorant|league of legends|dota)\b/i, "Esports"],
+];
+const BY_CODE: Array<[RegExp, string]> = [
+  [/^(EPL|LALIGA|SERIEA|BUNDES|LIGUE|MLS|SAUDIPL|BRASILEIRO|LIGAMX|UCL|UEL|UECL|EFL|FACUP|COPA|EREDIV|LIGAPORT|SUPERLIG|AFCON|CONCACAF|FIFA|WORLDCUP|SOCCER)/, "Soccer"],
+  [/^(WT20|T20|IPL|BBL|WBBL|ODI|CRICKET|PSL)/, "Cricket"],
+  [/^(NBA|WNBA|NCAAMB|NCAAWB|NCAAB|EUROLEAGUE)/, "Basketball"],
+  [/^(NFL|NCAAF|CFB)/, "American football"],
+  [/^(NHL)/, "Ice hockey"], [/^(MLB)/, "Baseball"], [/^(ATP|WTA|TENNIS)/, "Tennis"], [/^(PGA|GOLF|LIV)/, "Golf"],
+  [/^(UFC|BOXING|MMA|PFL)/, "Combat sports"], [/^(CS2|VALORANT|LOL|DOTA|COD|R6|ESPORT)/, "Esports"],
+  [/^(F1|NASCAR|INDYCAR|MOTOGP)/, "Motorsport"],
+  [/^(BTC|ETH|SOL|XRP|DOGE|CRYPTO)/, "Crypto"],
+  [/(TRUMP|BIDEN|PRES|SENATE|HOUSE|GOV|ELECT|CONGRESS|SCOTUS|CABINET|APPROV|POTUS|MAYOR|PARLIAMENT|VETO|TARIFF)/, "Politics"],
+  [/^(FED|CPI|GDP|JOBS|NFP|PAYROLL|UNEMP|INFL|RECESSION|MORTGAGE|GAS|TSA)|(CC|ARRAY|SPEND|RATE|SALES)$/, "Economy"],
+  [/^(NASDAQ|SP500|INX|NDX|WTI|GOLD|OIL|EURUSD|USDJPY|TNOTE|DOW|RUSSELL)/, "Finance"],
+  [/^(HIGH|LOW|RAIN|SNOW|TEMP|HURR|WEATHER)/, "Weather"],
+  [/(OSCAR|GRAMMY|EMMY|SPOTIFY|NETFLIX|BILLBOARD|TOPSONG|BOXOFFICE|YOUTUBE|ALBUM|MOVIE)/, "Culture"],
+];
+export function groupOf(code: string, rule: string | null): string {
+  for (const [re, name] of BY_CODE) if (re.test(code)) return name;
+  if (rule) for (const [re, name] of BY_RULE) if (re.test(rule)) return name;
+  return "More markets";
 }
 
 function view(raw: any): MarketView | null {
   const market = normalizeKalshiMarket(raw);
   if (!market) return null;
   const s = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : null);
-  // Sports rules read "... in the A vs B professional <league> game ...". Pull out "A vs B".
-  const fixture = /\bin the (.{3,80}? vs .{3,80}?) professional\b/.exec(s(raw.rules_primary) ?? "")?.[1] ?? null;
+  // Sports rules read "... in the A vs B professional <league> game ..." or "... of the A vs B professional ...". Pull out "A vs B".
+  const fixture = /\b(?:in|of) the (.{3,80}? vs\.? .{3,80}?) professional\b/.exec(s(raw.rules_primary) ?? "")?.[1] ?? null;
+  const category = (s(raw.event_ticker) ?? market.id).split("-")[0]!.replace(/^KX/, "");
   return {
     market,
     context: fixture,
     question: s(raw.title) ?? market.id,
     yesLabel: s(raw.yes_sub_title),
     rule: s(raw.rules_primary),
-    category: (s(raw.event_ticker) ?? market.id).split("-")[0]!.replace(/^KX/, ""),
+    category,
+    group: groupOf(category, s(raw.rules_primary)),
   };
 }
 

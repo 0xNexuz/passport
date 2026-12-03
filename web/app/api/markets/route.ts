@@ -24,6 +24,7 @@ export async function GET() {
         context: v.context,
         yesLabel: v.yesLabel,
         category: v.category,
+        group: v.group,
         yesPriceBps: v.market.yesPriceBps,
         endsAt: v.market.endsAtMs,
       }));
