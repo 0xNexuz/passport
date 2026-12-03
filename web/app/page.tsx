@@ -14,9 +14,10 @@ export default function Home() {
   const [markets, setMarkets] = useState<MarketCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [only, setOnly] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
 
   useEffect(() => {
-    api<{ markets: MarketCard[] }>("/api/markets").then((d) => setMarkets(d.markets)).catch((e) => setError(e.message));
+    api<{ markets: MarketCard[]; staleSince?: number }>("/api/markets").then((d) => { setMarkets(d.markets); setStale(!!d.staleSince); }).catch((e) => setError(e.message));
   }, []);
 
   // Sections, biggest first, with the catch-all last. Inside a section: soonest first, and one match's questions together.
@@ -50,6 +51,7 @@ export default function Home() {
         <div className="mono">Real Kalshi markets · live prices</div>
         <h2 className="display">Open markets <em>right now</em></h2>
         {error ? <div className="notice err" role="alert">{error}</div> : null}
+        {stale ? <div className="notice" style={{ marginBottom: 14 }}>The market source is slow to answer, so this list is a few minutes old. Each price is re-read when you open a market.</div> : null}
         {!markets && !error ? <div className="cards" aria-busy="true">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton" />)}</div> : null}
         {markets && markets.length === 0 ? <div className="notice">No markets pass the quality filter right now. More open through the day, so check back in an hour.</div> : null}
 

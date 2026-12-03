@@ -141,6 +141,7 @@ export default function How() {
               <div><b>{TIERS[3]}</b><span>{n} or more resolved, skill {signedPct(t3)} or better</span></div>
             </div>
             <p className="muted" style={{ fontSize: 13 }}>These are the rules set on-chain for this devnet demo. A real launch would ask for more calls before ranking anyone.</p>
+            {n <= 10 ? <p className="muted" style={{ fontSize: 13 }}>How much is luck? In our simulation, someone with no real information still reaches some tier after 10 calls about 3 times in 10, against about 6 in 10 for someone with real information. So an early tier is a hint, not proof. It means more with every call that resolves.</p> : null}
           </QA>
 
           <QA id="ten" q={`What happens when I reach ${n} resolved calls?`}>

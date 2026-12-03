@@ -4,6 +4,12 @@ import { fail, fetchOpenMarkets } from "@/lib/server";
 export const maxDuration = 30;
 export const dynamic = "force-dynamic";
 
+// The last list that loaded, kept per server instance. If the market source stops answering (it is a free public
+// API and can throttle us), people still see markets to pick from. Safe because a list is only for browsing:
+// the price is always re-read from the source at the moment a call is made, and that step fails loudly.
+let lastGood: { at: number; body: { markets: unknown[]; scanned: number } } | null = null;
+const KEEP_MS = 6 * 3_600_000;
+
 export async function GET() {
   try {
     // Two scans side by side: the next 3 days (quick results) and days 3 to 5 (more choice). Scanning them separately
@@ -36,8 +42,17 @@ export async function GET() {
         yesPriceBps: v.market.yesPriceBps,
         endsAt: v.market.endsAtMs,
       }));
-    return Response.json({ markets: list, scanned: all.length }, { headers: { "Cache-Control": "public, s-maxage=60" } });
+    const body = { markets: list, scanned: all.length };
+    if (list.length > 0) lastGood = { at: Date.now(), body };
+    return Response.json(body, { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=600" } });
   } catch (e) {
+    if (lastGood && Date.now() - lastGood.at < KEEP_MS) {
+      const now = Date.now();
+      // Drop anything that has ended since the list was saved.
+      const markets = (lastGood.body.markets as Array<{ endsAt: number }>).filter((m) => m.endsAt - now > 3_600_000);
+      console.warn("markets: serving the last good list from", new Date(lastGood.at).toISOString());
+      return Response.json({ markets, scanned: lastGood.body.scanned, staleSince: lastGood.at }, { headers: { "Cache-Control": "public, s-maxage=30" } });
+    }
     return fail(e);
   }
 }

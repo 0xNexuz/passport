@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { api, day, pct } from "@/components/format";
 import { useForecaster } from "@/components/useForecaster";
 
@@ -32,7 +32,9 @@ export default function Predict({ params }: { params: Promise<{ ticker: string }
   const [loadError, setLoadError] = useState<string | null>(null);
   const [prob, setProb] = useState(50);
   const [touched, setTouched] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusyState] = useState<string | null>(null);
+  const busyRef = useRef<string | null>(null);
+  const setBusy = (v: string | null) => { busyRef.current = v ?? busyRef.current; setBusyState(v); };
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ signature: string; marketPriceBps: number } | null>(null);
 
@@ -74,8 +76,15 @@ export default function Predict({ params }: { params: Promise<{ ticker: string }
       });
       setDone({ signature: sent.signature, marketPriceBps: prepared.marketPriceBps });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Something went wrong. Please try again.";
-      setError(/privy-request-expiry|request has expired/i.test(msg) ? expired(offMin) : msg);
+      const msg = e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.";
+      console.error("stamp failed at:", busyRef.current, e); // the step it failed at, for support
+      const atWallet = busyRef.current === "Waiting for your signature…";
+      setError(
+        /privy-request-expiry|request has expired/i.test(msg) ? expired(offMin)
+          : atWallet && /reject|denied|cancel|declin/i.test(msg) ? "You closed the wallet request, so nothing was stamped. Tap the button to try again."
+          : atWallet ? `Your wallet did not sign the call, so nothing was stamped. It said: "${msg.slice(0, 200)}". If this keeps happening, sign in with email instead.`
+          : msg,
+      );
     } finally {
       setBusy(null);
     }
