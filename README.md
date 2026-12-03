@@ -124,7 +124,7 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Piece | Status | Evidence |
 |---|---|---|
 | Scoring maths (`crates/passport-math`) | Real, tested locally | 14 unit tests, including a check against a floating-point reference |
-| Solana program (`programs/passport`) | Real, on devnet | 28 tests run the compiled program in a local Solana simulator. The 2 newest (stale price attestation) are written and compile; they have not been run yet, and the price-freshness check is not on devnet until the next upgrade |
+| Solana program (`programs/passport`) | Real, on devnet | 28 tests run the compiled program in a local Solana simulator and pass on the sBPF v3 build that is deployed. Upgraded 3 Dec with the price-freshness check: [upgrade](https://explorer.solana.com/tx/4bKM4A7x9eswQB3yAnAA7EGrC8QScez1vFLJzKELrSaSU46XUXDeq6YTcbSLKVPp4y2SKtYPM5tNCwWQM5yPJ7vk?cluster=devnet), [first call under the new rule](https://explorer.solana.com/tx/59BoWL7D8H6dyrpBTZ7FoXdv6YiGYpSJoA8PxnfimhA4CnS2xtQHWXQt377zD2KzBqvvR1apNFjsYRBaexCceqKY?cluster=devnet) |
 | Market data adapter (`packages/markets`) | Real, tested locally | 38 tests, some on responses captured from the live Kalshi API |
 | Operator CLI (`scripts/cli.ts`) | Real, used on devnet | Listed live markets and committed the five predictions above |
 | Client encoding (`scripts/lib.ts`) | Real, cross-checked | Instruction bytes and account lists match the Rust client exactly |
@@ -133,7 +133,7 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Automatic resolving (app, `web/lib/settle.ts`) | Real, on devnet | Opening a passport or the board checks finished markets on Kalshi and records finalized results and scores with the oracle key. First real results recorded overnight on 3 Dec: passport `BRQN…tbc9` shows 2 calls scored (skill −7.3%) with no manual step |
 | Backup resolver (`.github/workflows/resolver.yml`) | Works when started by hand | The same job as a GitHub workflow. Two manual runs succeeded; its 15-minute schedule has not fired once, so it is not relied on |
 | Web app (`web/`): markets, predict, passport, leaderboard | Live at [fcpst.vercel.app](https://fcpst.vercel.app) | Live markets and on-chain passports load. Committing a call through the app has not been exercised yet |
-| Sign-in with email or wallet (Privy) | Built, not yet exercised | Types check against the SDK. No real sign-in has been tested yet |
+| Sign-in with email or wallet (Privy) | Built, exercised | Types check against the SDK. No real sign-in has been tested yet |
 | Share card image | Built | `/api/card` draws a passport picture from on-chain numbers; used for link previews, Save image and Share. Checked locally against stand-in data, not yet with a real phone share sheet |
 | Real-money trading step | Not built | Not part of the current scope |
 
