@@ -1,6 +1,8 @@
 //! Monte Carlo calibration of the tier thresholds.
 //!
 //! Run: `cargo run --release -p passport-math --example calibrate`
+//! The devnet demo ranks after 10 resolved calls instead of 30. To see what that does:
+//! `MIN_SCORED=10 cargo run --release -p passport-math --example calibrate`
 //!
 //! Simulated world: the market price q is calibrated on average, but the true
 //! probability r differs from q by N(0, EDGE_SD). A forecaster with information
@@ -63,7 +65,10 @@ fn skill_after(rng: &mut Rng, kind: Kind, n: u32, edge_sd: f64) -> i32 {
 fn main() {
     const TRIALS: u32 = 20_000;
     const EDGE_SD: f64 = 0.10;
-    let th = TierThresholds::DEFAULT;
+    let mut th = TierThresholds::DEFAULT;
+    if let Some(n) = std::env::var("MIN_SCORED").ok().and_then(|v| v.parse().ok()) {
+        th.min_scored = n;
+    }
     println!(
         "thresholds: min_scored={} t1={} t2={} t3={} bps   edge_sd={EDGE_SD}   trials={TRIALS}",
         th.min_scored, th.tier1_bps, th.tier2_bps, th.tier3_bps
