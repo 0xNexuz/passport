@@ -172,7 +172,7 @@ call. The full log is in [`data/commits.jsonl`](data/commits.jsonl).
 | Automatic resolving (app, `web/lib/settle.ts`) | Real, on devnet | Opening a passport or the board checks finished markets on Kalshi and records finalized results and scores with the oracle key. First real results recorded overnight on 3 Dec: passport `BRQN…tbc9` shows 3 calls scored (skill −6.3%) with no manual step |
 | Backup resolver (`.github/workflows/resolver.yml`) | Works when started by hand | The same job as a GitHub workflow. Two manual runs succeeded; its 15-minute schedule has not fired once, so it is not relied on |
 | Web app (`web/`): markets, how it works, predict, passport, leaderboard | Live at [fcpst.vercel.app](https://fcpst.vercel.app) | Used by real testers: 11 passports and 34 calls on 3 Dec. 22 tests run the built app against stand-in Solana and Kalshi services on every push (`web/tests`): what it offers, what it signs, what it refuses to broadcast, when it records a result, the sign-in check and the share card |
-| Sign-in with email or wallet (Privy) | Real, both exercised | Calls have been stamped through email sign-in and through Phantom ([Phantom call](https://explorer.solana.com/tx/RvXEC9UkNFqtnEMsyMoh5fU6GVjacio8jSDrf83b8igxcCdtonFz75cFRB83YCC3b25QZxyNznSNw8CMU5EASA1?cluster=devnet), wallet in Testnet Mode). The server checks the sign-in before handing out a call to sign. A wallet left on mainnet, and Solflare, are not yet tried |
+| Sign-in with email or wallet (Privy) | Real, both exercised | Calls have been stamped through email sign-in and through Phantom ([Phantom call](https://explorer.solana.com/tx/RvXEC9UkNFqtnEMsyMoh5fU6GVjacio8jSDrf83b8igxcCdtonFz75cFRB83YCC3b25QZxyNznSNw8CMU5EASA1?cluster=devnet), wallet in Testnet Mode). The server checks the sign-in before handing out a call to sign. Solflare was tried on 3 Dec and connected, signed in and stamped (reported by the owner; no transaction link recorded here yet). A wallet left on mainnet is not yet tried |
 | Share card image | Built | `/api/card` draws a passport picture from on-chain numbers; used for link previews, Save image and Share. Checked locally against stand-in data, not yet with a real phone share sheet |
 | Real-money trading step | Not built | Not part of the current scope |
 
@@ -286,7 +286,7 @@ Submissions close 8 December 2026, 22:00 Lagos time.
 | Done | Share card for a passport |
 | P0 | At least one passport with 10 resolved calls |
 | P0 | Demo video and technical walkthrough |
-| P1 | Try a wallet left on mainnet, and Solflare |
+| P1 | Try a wallet left on mainnet |
 | P2 | `getTier(wallet)` helper for other apps |
 
 ## Open-source components
