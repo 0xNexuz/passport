@@ -3,6 +3,7 @@
 import { PrivyProvider } from "@privy-io/react-auth";
 import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 import { createSolanaRpc, createSolanaRpcSubscriptions } from "@solana/kit";
+import { Diagnostics } from "@/components/Diagnostics";
 
 // Public identifier, safe to ship to the browser.
 const APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID || "cmx62gkj300p50hjw0b8jiaur";
@@ -34,6 +35,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+      <Diagnostics />
     </PrivyProvider>
   );
 }
