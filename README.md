@@ -23,9 +23,9 @@ against that price. Your passport shows whether you beat the market.
 Built for the [Solana Perps & Prediction Markets hackathon](https://hackathons.solana.com).
 All work in this repository started on 1 December 2026.
 
-> **Status on 3 December 2026:** the program and the web app are live on devnet. 11 passports have
-> made 34 calls, and the first 3 calls have been scored on-chain with no manual step. Nobody has
-> the 10 resolved calls needed for a tier yet. See [What is real today](#what-is-real-today).
+> **Status on 4 December 2026:** the program and the web app are live on devnet. 13 passports have
+> made 37 calls, and 14 calls across 6 passports have been scored on-chain with no manual step.
+> Nobody has the 10 resolved calls needed for a tier yet. See [What is real today](#what-is-real-today).
 
 ## A look at the app
 
