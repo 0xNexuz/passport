@@ -293,7 +293,7 @@ Submissions close 8 December 2026, 22:00 Lagos time.
 | P0 | At least one passport with 10 resolved calls |
 | Done | Demo video |
 | Done | Technical walkthrough |
-| P1 | Try a wallet left on mainnet |
+| Done | Tried a wallet left on mainnet: the app asks you to switch to Testnet Mode (devnet) |
 | P2 | `getTier(wallet)` helper for other apps |
 
 ## Open-source components
