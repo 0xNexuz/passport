@@ -73,7 +73,6 @@ testers film is [here](https://fcpst.vercel.app/testers.mp4).
 - [Known limits](#known-limits)
 - [Run it yourself](#run-it-yourself)
 - [Repository map](#repository-map)
-- [Roadmap to submission](#roadmap-to-submission)
 - [Open-source components](#open-source-components)
 
 ## The problem
@@ -280,21 +279,6 @@ data/commits.jsonl      Public log of every prediction committed so far
 docs/                   Project context, decision log, calibration output
 app-assets/             Logo and favicon
 ```
-
-## Roadmap to submission
-
-Submissions close 8 December 2026, 22:00 Lagos time.
-
-| Priority | Item |
-|---|---|
-| Done | First markets resolved and scored on devnet |
-| Done | Full flow through the web app with real testers |
-| Done | Share card for a passport |
-| P0 | At least one passport with 10 resolved calls |
-| Done | Demo video |
-| Done | Technical walkthrough |
-| Done | Tried a wallet left on mainnet: the app asks you to switch to Testnet Mode (devnet) |
-| P2 | `getTier(wallet)` helper for other apps |
 
 ## Open-source components
 
