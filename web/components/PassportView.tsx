@@ -142,7 +142,7 @@ export function PassportView({ address, mine, sharedKind = null }: { address: st
                 const ink = INKS[i % INKS.length]!;
                 const beat = e.outcome ? (e.outcome === "yes" ? (1 - e.marketPriceBps / 1e4) ** 2 - (1 - e.probBps / 1e4) ** 2 : (e.marketPriceBps / 1e4) ** 2 - (e.probBps / 1e4) ** 2) : 0;
                 return (
-                  <div key={`${e.ticker}${e.committedAt}`} className={`entry stamp${e.scored ? " inked" : ""}`} style={{ color: ink, ["--r" as string]: `${TILTS[i % TILTS.length]}deg`, animationDelay: `${0.3 + i * 0.12}s` }}>
+                  <Link key={`${e.ticker}${e.committedAt}`} href={e.ticker ? `/passport/${address}/call/${encodeURIComponent(e.ticker)}` : `/passport/${address}`} aria-label={`Open this call: ${e.question}`} className={`entry stamp${e.scored ? " inked" : ""}`} style={{ color: ink, ["--r" as string]: `${TILTS[i % TILTS.length]}deg`, animationDelay: `${0.3 + i * 0.12}s` }}>
                     <b>{e.question}</b>
                     <div>YOU {pct(e.probBps)} · MARKET {pct(e.marketPriceBps)}</div>
                     {e.outcome ? (
@@ -150,7 +150,8 @@ export function PassportView({ address, mine, sharedKind = null }: { address: st
                     ) : (
                       <div>WAITING{e.endsAt ? ` · ENDS ${day(e.endsAt).toUpperCase()}` : ""}</div>
                     )}
-                  </div>
+                    <div className="open">OPEN THIS CALL ›</div>
+                  </Link>
                 );
               })}
             </div>

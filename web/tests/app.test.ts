@@ -348,7 +348,7 @@ describe("share card and pages", () => {
   });
 
   test("serves every page", async () => {
-    for (const path of ["/", "/how", "/board", "/passport", `/predict/KXEPLGAME-26DEC09ARSCHE-ARS`]) assert.equal((await fetch(open + path)).status, 200, path);
+    for (const path of ["/", "/how", "/board", "/passport", `/predict/KXEPLGAME-26DEC09ARSCHE-ARS`, `/passport/${holder.toBase58()}/call/KXEPLGAME-26DEC09ARSCHE-ARS`]) assert.equal((await fetch(open + path)).status, 200, path);
     assert.match(await (await fetch(`${open}/how`)).text(), /Can my tier go down\?/);
   });
 });

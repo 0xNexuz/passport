@@ -13,7 +13,7 @@ export async function GET(req: Request) {
       conn.getAccountInfo(passportPda(user)),
       programAccounts(conn, "Prediction", { offset: 8, key: user }),
     ]);
-    const preds = predAccounts.map((a) => decodePrediction(a.account.data)).sort((a, b) => b.committedAt - a.committedAt);
+    const preds = predAccounts.map((a) => ({ ...decodePrediction(a.account.data), account: a.pubkey.toBase58() })).sort((a, b) => b.committedAt - a.committedAt);
     const keys = preds.flatMap((p) => [tickerPda(p.hash), marketPda(p.hash)]);
     const infos = keys.length ? await conn.getMultipleAccountsInfo(keys) : [];
 
@@ -25,12 +25,14 @@ export async function GET(req: Request) {
         const outcome = resultAcc ? decodeMarketResult(resultAcc.data).outcome : null;
         let question = ticker ?? "Unknown market";
         let endsAt: number | null = null;
+        let detail: { title: string; context: string | null; yesLabel: string | null; rule: string | null; group: string } | null = null;
         if (ticker) {
           try {
             const v = await fetchMarket(ticker);
             question = v.yesLabel && !v.question.includes(v.yesLabel) ? `${v.question} (${v.yesLabel})` : v.question;
             if (v.context) question = `${v.context}: ${question}`;
             endsAt = v.market.endsAtMs;
+            detail = { title: v.question, context: v.context, yesLabel: v.yesLabel, rule: v.rule, group: v.group };
           } catch {
             /* keep the ticker as the label */
           }
@@ -40,6 +42,9 @@ export async function GET(req: Request) {
           probBps: p.probBps, marketPriceBps: p.marketPriceBps, committedAt: p.committedAt,
           outcome: outcome === 1 ? "yes" : outcome === 2 ? "no" : null,
           scored: p.scored,
+          // The on-chain account that holds this call, and the market's own wording, for the call's page.
+          account: p.account,
+          detail,
         };
       }),
     );
