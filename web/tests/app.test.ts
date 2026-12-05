@@ -347,6 +347,19 @@ describe("share card and pages", () => {
     assert.doesNotMatch(odd, /api\/card\?address=[^"]*c=/, "an unknown creature number is dropped from the picture link");
   });
 
+  test("finds the transaction that stamped a call, and the one that scored it", async () => {
+    const t = "KXEPLGAME-26DEC09ARSCHE-ARS";
+    const account = predictionPda(holder, hashOf(t)).toBase58();
+    const path = `/api/call?address=${holder.toBase58()}&ticker=${t}`;
+    assert.deepEqual((await call(open, path)).json, { account, stamped: null, scored: null }, "a call nobody made has no transactions");
+    state.history.set(account, [{ signature: "stampSig", blockTime: 1_796_000_000, err: null }]);
+    assert.deepEqual((await call(open, path)).json, { account, stamped: { signature: "stampSig", at: 1_796_000_000 }, scored: null });
+    state.history.set(account, [{ signature: "scoreSig", blockTime: 1_796_090_000, err: null }, { signature: "failedSig", blockTime: 1_796_050_000, err: { InstructionError: [0, "Custom"] } }, { signature: "stampSig", blockTime: 1_796_000_000, err: null }]);
+    assert.deepEqual((await call(open, path)).json, { account, stamped: { signature: "stampSig", at: 1_796_000_000 }, scored: { signature: "scoreSig", at: 1_796_090_000 } }, "the oldest is the stamp, the newest the score, and a failed attempt is ignored");
+    assert.equal((await call(open, "/api/call?address=nope&ticker=" + t)).status, 400);
+    assert.equal((await call(open, `/api/call?address=${holder.toBase58()}&ticker=bad%20one`)).status, 400);
+  });
+
   test("serves every page", async () => {
     for (const path of ["/", "/how", "/board", "/passport", `/predict/KXEPLGAME-26DEC09ARSCHE-ARS`, `/passport/${holder.toBase58()}/call/KXEPLGAME-26DEC09ARSCHE-ARS`]) assert.equal((await fetch(open + path)).status, 200, path);
     assert.match(await (await fetch(`${open}/how`)).text(), /Can my tier go down\?/);

@@ -8,6 +8,8 @@ import { useForecaster } from "@/components/useForecaster";
 interface Detail { title: string; context: string | null; yesLabel: string | null; rule: string | null; group: string }
 interface Entry { ticker: string | null; question: string; endsAt: number | null; probBps: number; marketPriceBps: number; committedAt: number; outcome: "yes" | "no" | null; scored: boolean; account: string; detail: Detail | null }
 
+interface Tx { signature: string; at: number | null }
+const tx = (s: string) => `https://explorer.solana.com/tx/${s}?cluster=devnet`;
 const pts = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
 const tone = (v: number) => (v > 0.05 ? "var(--green)" : v < -0.05 ? "var(--red)" : "var(--muted)");
 
@@ -16,11 +18,14 @@ export function CallView({ address, ticker }: { address: string; ticker: string 
   const mine = me.address === address;
   const [entry, setEntry] = useState<Entry | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [txs, setTxs] = useState<{ stamped: Tx | null; scored: Tx | null } | null>(null);
 
   useEffect(() => {
     api<{ entries: Entry[] }>(`/api/passport?address=${address}`)
       .then((d) => setEntry(d.entries.find((e) => e.ticker === ticker) ?? null))
       .catch((e) => setError(e.message));
+    // The transactions are a nice-to-have: the page is complete without them, so a failure here stays quiet.
+    api<{ stamped: Tx | null; scored: Tx | null }>(`/api/call?address=${address}&ticker=${encodeURIComponent(ticker)}`).then(setTxs).catch(() => setTxs(null));
   }, [address, ticker]);
 
   const back = <Link href={`/passport/${address}`} className="btn ghost">Back to {mine ? "my" : "the"} passport</Link>;
@@ -76,7 +81,10 @@ export function CallView({ address, ticker }: { address: string; ticker: string 
         <div className="mono">Stamped</div>
         <div>{day(entry.committedAt * 1000)}</div>
         {d?.rule && (<><div className="mono" style={{ marginTop: 10 }}>How this market is decided</div><div className="rule">{d.rule}</div></>)}
-        <div className="mono" style={{ marginTop: 10 }}>On Solana (devnet)</div>
+        <div className="mono" style={{ marginTop: 10 }}>The transaction that stamped it</div>
+        {txs?.stamped ? <a className="acct" href={tx(txs.stamped.signature)} target="_blank" rel="noreferrer">{txs.stamped.signature}</a> : <div className="rule">{txs ? "Not found in recent history." : "Looking it up…"}</div>}
+        {entry.scored && txs?.scored && (<><div className="mono" style={{ marginTop: 10 }}>The transaction that scored it</div><a className="acct" href={tx(txs.scored.signature)} target="_blank" rel="noreferrer">{txs.scored.signature}</a></>)}
+        <div className="mono" style={{ marginTop: 10 }}>The account that holds it · Solana devnet</div>
         <a className="acct" href={`https://explorer.solana.com/address/${entry.account}?cluster=devnet`} target="_blank" rel="noreferrer">{entry.account}</a>
         <div className="rule">This account holds the call. It was written once, with the market&apos;s price beside it, and cannot be edited.</div>
       </div>

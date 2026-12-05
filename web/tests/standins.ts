@@ -18,6 +18,8 @@ export const state = {
   /** Every account the app can read by address. */
   accounts: new Map<string, Buffer>(),
   predictions: [] as Pred[],
+  /** Transaction history by account address, newest first, as the chain returns it. */
+  history: new Map<string, Array<{ signature: string; blockTime: number; err: unknown }>>(),
   /** Passport accounts returned when the app lists all passports. */
   passports: [] as Array<{ user: PublicKey; nScored: number; skillBps: number; tier: number }>,
   /** Transactions the app sent, decoded. */
@@ -100,6 +102,7 @@ function rpc(r: any): any {
   const ctx = (value: unknown) => ok({ context: { slot: state.slot }, value });
   switch (r.method) {
     case "getSlot": return ok(state.slot);
+    case "getSignaturesForAddress": return ok((state.history.get(r.params[0]) ?? []).map((h) => ({ ...h, slot: state.slot, memo: null, confirmationStatus: "finalized" })));
     case "getBalance": return ctx(state.balance);
     case "getBlockHeight": return ok((height += 1000));
     case "getLatestBlockhash": return ctx({ blockhash: bs58.encode(Buffer.alloc(32, 9)), lastValidBlockHeight: height + 150 });
